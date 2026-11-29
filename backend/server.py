@@ -1793,6 +1793,257 @@ async def get_project_photos(slug: str, limit: int = 60):
     return out
 
 
+# ========== LA TRAMA È TRATTA: catalogo dei giochi da tavolo e "Porto io" ==========
+# Il catalogo è una copia di quello di TramaRoll (script `catalog:export-boardgames` di TramaRoll, file caricato
+# dall'admin). Le copertine si ricopiano su Cloudinary a gruppi, così il sito non dipende da TramaRoll.
+# Nelle serate della categoria "Giochi" i soci dicono quali giochi portano.
+GAMES_CATEGORY = "Giochi"
+GAME_COMPLEXITY = {"low", "medium", "high"}
+MAX_PLEDGES_PER_USER = 5
+
+
+def _search_text(*parts) -> str:
+    import unicodedata
+    text = " ".join(str(p) for p in parts if p)
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", text)).strip()
+
+
+class BoardGameIn(BaseModel):
+    slug: str = Field(min_length=1, max_length=200, pattern=r"^[a-z0-9][a-z0-9-]*$")
+    title: str = Field(min_length=1, max_length=200)
+    original_title: Optional[str] = Field(default=None, max_length=200)
+    alt_titles: List[str] = Field(default_factory=list, max_length=30)
+    year: Optional[int] = Field(default=None, ge=1000, le=2100)
+    players_min: Optional[int] = Field(default=None, ge=1, le=100)
+    players_max: Optional[int] = Field(default=None, ge=1, le=100)
+    playtime_min: Optional[int] = Field(default=None, ge=1, le=10000)
+    playtime_max: Optional[int] = Field(default=None, ge=1, le=10000)
+    age_min: Optional[int] = Field(default=None, ge=0, le=99)
+    complexity: Optional[str] = None
+    designers: List[str] = Field(default_factory=list, max_length=10)
+    cover_url: Optional[str] = Field(default=None, max_length=1000)
+    cover_credit: Optional[str] = Field(default=None, max_length=1000)
+    popularity: int = Field(default=0, ge=0)
+    tramaroll_url: Optional[str] = Field(default=None, max_length=600)
+
+    @field_validator("cover_url", "tramaroll_url")
+    @classmethod
+    def _check_urls(cls, v):
+        return _clean_http_url(v)
+
+    @field_validator("complexity")
+    @classmethod
+    def _check_complexity(cls, v):
+        return v if v in GAME_COMPLEXITY else None
+
+    @field_validator("alt_titles", "designers")
+    @classmethod
+    def _short_strings(cls, v):
+        return [s.strip()[:200] for s in v if isinstance(s, str) and s.strip()]
+
+
+class BoardGameImport(BaseModel):
+    source: Optional[str] = Field(default=None, max_length=40)
+    games: List[BoardGameIn] = Field(max_length=10000)
+
+
+# Campi pubblici di un gioco: quelli che servono a riconoscerlo e a scegliere
+_GAME_PUBLIC = {"_id": 0, "slug": 1, "title": 1, "year": 1, "players_min": 1, "players_max": 1, "playtime_min": 1,
+                "playtime_max": 1, "age_min": 1, "complexity": 1, "cover_cdn": 1, "cover_credit": 1, "tramaroll_url": 1}
+
+
+@api_router.post("/admin/boardgames/import", dependencies=[Depends(require_admin)])
+async def admin_import_boardgames(body: BoardGameImport):
+    """Aggiunge o aggiorna i giochi (per slug). Un gioco già importato tiene la copertina su Cloudinary se la
+    copertina di TramaRoll non è cambiata; i giochi spariti da TramaRoll restano, perché un socio può averli scelti."""
+    from pymongo import UpdateOne
+    existing = {g["slug"]: g for g in await db.boardgames.find({}, {"_id": 0, "slug": 1, "cover_url": 1}).to_list(20000)}
+    now = datetime.now(timezone.utc).isoformat()
+    ops, added = [], 0
+    for g in body.games:
+        doc = g.model_dump()
+        doc["search_text"] = _search_text(g.title, g.original_title, *g.alt_titles)
+        doc["updated_at"] = now
+        old = existing.get(g.slug)
+        if old is None:
+            added += 1
+        unset = {}
+        if old is not None and old.get("cover_url") != g.cover_url:
+            unset = {"cover_cdn": "", "cover_failed": ""}  # copertina cambiata: si ricopia
+        update = {"$set": doc, "$setOnInsert": {"created_at": now}}
+        if unset:
+            update["$unset"] = unset
+        ops.append(UpdateOne({"slug": g.slug}, update, upsert=True))
+    for i in range(0, len(ops), 500):
+        await db.boardgames.bulk_write(ops[i:i + 500], ordered=False)
+    await db.boardgames.create_index("slug", unique=True)
+    status = await admin_boardgames_status()
+    return {"received": len(body.games), "added": added, "updated": len(body.games) - added, **status}
+
+
+@api_router.get("/admin/boardgames/status", dependencies=[Depends(require_admin)])
+async def admin_boardgames_status():
+    total = await db.boardgames.count_documents({})
+    with_cover = await db.boardgames.count_documents({"cover_cdn": {"$exists": True}})
+    pending = await db.boardgames.count_documents(
+        {"cover_url": {"$ne": None}, "cover_cdn": {"$exists": False}, "cover_failed": {"$exists": False}})
+    failed = await db.boardgames.count_documents({"cover_failed": {"$exists": True}})
+    last = await db.boardgames.find({}, {"_id": 0, "updated_at": 1}).sort("updated_at", -1).to_list(1)
+    return {"total": total, "covers_done": with_cover, "covers_pending": pending, "covers_failed": failed,
+            "last_import": last[0]["updated_at"] if last else None}
+
+
+@api_router.post("/admin/boardgames/covers", dependencies=[Depends(require_admin)])
+async def admin_copy_boardgame_covers(limit: int = 8, retry_failed: bool = False):
+    """Ricopia su Cloudinary un gruppo di copertine (Cloudinary le scarica direttamente da TramaRoll).
+    L'admin chiama questo indirizzo più volte finché non restano copertine da copiare."""
+    if not _CLOUDINARY_ENABLED:
+        raise HTTPException(status_code=503, detail="Cloudinary non è configurato.")
+    import asyncio
+    limit = max(1, min(limit, 25))
+    if retry_failed:
+        await db.boardgames.update_many({"cover_failed": {"$exists": True}}, {"$unset": {"cover_failed": ""}})
+    games = await db.boardgames.find(
+        {"cover_url": {"$ne": None}, "cover_cdn": {"$exists": False}, "cover_failed": {"$exists": False}},
+        {"_id": 0, "slug": 1, "cover_url": 1},
+    ).sort("popularity", -1).to_list(limit)
+
+    def upload(g):
+        try:
+            r = cloudinary.uploader.upload(
+                g["cover_url"], folder="tramaviva/boardgames", public_id=g["slug"], overwrite=True,
+                resource_type="image", transformation=[{"width": 600, "height": 900, "crop": "limit"}],
+            )
+            return g["slug"], r.get("secure_url")
+        except Exception as e:
+            logger.warning(f"Copertina gioco {g['slug']} non copiata: {e}")
+            return g["slug"], None
+
+    loop = asyncio.get_event_loop()
+    results = await asyncio.gather(*(loop.run_in_executor(None, upload, g) for g in games))
+    for slug, url in results:
+        if url:
+            await db.boardgames.update_one({"slug": slug}, {"$set": {"cover_cdn": url}})
+        else:
+            await db.boardgames.update_one({"slug": slug}, {"$set": {"cover_failed": datetime.now(timezone.utc).isoformat()}})
+    status = await admin_boardgames_status()
+    return {"copied": sum(1 for _, u in results if u), "failed": sum(1 for _, u in results if not u), **status}
+
+
+@api_router.get("/boardgames/search")
+async def search_boardgames(q: str = "", limit: int = 8):
+    """Giochi che corrispondono a quello che si sta scrivendo: prima chi inizia così, poi i più conosciuti."""
+    needle = _search_text(q)[:60]
+    if len(needle) < 2:
+        return []
+    limit = max(1, min(limit, 20))
+    pattern = re.escape(needle)
+    games = await db.boardgames.find(
+        {"search_text": {"$regex": pattern}}, {**_GAME_PUBLIC, "search_text": 1, "popularity": 1},
+    ).sort("popularity", -1).to_list(200)
+    starts = re.compile(rf"(^| ){pattern}")
+    games.sort(key=lambda g: (0 if g["search_text"].startswith(needle) else 1 if starts.search(g["search_text"]) else 2,
+                              -(g.get("popularity") or 0)))
+    for g in games:
+        g.pop("search_text", None)
+        g.pop("popularity", None)
+    return games[:limit]
+
+
+def _optional_user_id(authorization: Optional[str]) -> Optional[str]:
+    """Id del socio se la richiesta ha un token valido, altrimenti None (senza errori: la pagina è pubblica)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    try:
+        return pyjwt.decode(authorization.split(" ", 1)[1].strip(), JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("sub")
+    except pyjwt.PyJWTError:
+        return None
+
+
+class GamePledgeIn(BaseModel):
+    game_slug: Optional[str] = Field(default=None, max_length=200)
+    free_name: Optional[str] = Field(default=None, max_length=80)
+
+
+async def _games_event(event_id: str) -> dict:
+    ev = await db.events.find_one({"$or": [{"id": event_id}, {"slug": event_id}], "is_draft": {"$ne": True}},
+                                  {"_id": 0, "id": 1, "date": 1, "category": 1})
+    if not ev or ev.get("category") != GAMES_CATEGORY:
+        raise HTTPException(status_code=404, detail="Serata giochi non trovata")
+    return ev
+
+
+@api_router.get("/events/{event_id}/games")
+async def list_event_games(event_id: str, authorization: Optional[str] = Header(default=None)):
+    """Giochi che i soci porteranno alla serata. Chi li porta lo vedono solo i soci che hanno fatto l'accesso."""
+    ev = await _games_event(event_id)
+    me = _optional_user_id(authorization)
+    is_member = bool(me and await db.users.find_one({"id": me}, {"_id": 0, "id": 1}))
+    return await _pledges_view(ev, me if is_member else None)
+
+
+async def _pledges_view(ev: dict, me: Optional[str]) -> dict:
+    """`me` è l'id del socio che guarda (None per il pubblico)."""
+    is_member = me is not None
+    pledges = await db.game_pledges.find({"event_id": ev["id"]}, {"_id": 0}).sort("created_at", 1).to_list(300)
+    slugs = [p["game_slug"] for p in pledges if p.get("game_slug")]
+    games = {g["slug"]: g for g in await db.boardgames.find({"slug": {"$in": slugs}}, _GAME_PUBLIC).to_list(300)}
+    out = []
+    for p in pledges:
+        out.append({
+            "id": p["id"],
+            "game": games.get(p.get("game_slug")) if p.get("game_slug") else None,
+            "free_name": p.get("free_name"),
+            "by": p.get("user_first_name") if is_member else None,
+            "mine": bool(me and p.get("user_id") == me),
+        })
+    return {"pledges": out, "can_pledge": not _is_past_date(ev.get("date"))}
+
+
+def _is_past_date(date_str: Optional[str]) -> bool:
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return bool(date_str) and str(date_str)[:10] < today
+
+
+@api_router.post("/events/{event_id}/games")
+async def add_event_game(event_id: str, body: GamePledgeIn, user: dict = Depends(require_socio)):
+    ev = await _games_event(event_id)
+    if _is_past_date(ev.get("date")):
+        raise HTTPException(status_code=400, detail="La serata è già passata.")
+    free_name = re.sub(r"\s+", " ", (body.free_name or "")).strip() or None
+    if not body.game_slug and not free_name:
+        raise HTTPException(status_code=400, detail="Scegli un gioco o scrivine il nome.")
+    if body.game_slug:
+        if not await db.boardgames.find_one({"slug": body.game_slug}, {"_id": 0, "slug": 1}):
+            raise HTTPException(status_code=404, detail="Gioco non trovato nel catalogo.")
+        free_name = None
+    mine = await db.game_pledges.find(
+        {"event_id": ev["id"], "user_id": user["id"]}, {"_id": 0, "game_slug": 1, "free_name": 1}).to_list(50)
+    if len(mine) >= MAX_PLEDGES_PER_USER:
+        raise HTTPException(status_code=400, detail=f"Puoi indicare al massimo {MAX_PLEDGES_PER_USER} giochi per serata.")
+    same = (lambda p: p.get("game_slug") == body.game_slug) if body.game_slug else \
+        (lambda p: (p.get("free_name") or "").lower() == free_name.lower())
+    if any(same(p) for p in mine):
+        raise HTTPException(status_code=400, detail="Hai già indicato questo gioco.")
+    first_name = (user.get("name") or "").strip().split(" ")[0][:40] or "Un socio"
+    await db.game_pledges.insert_one({
+        "id": str(uuid.uuid4()), "event_id": ev["id"], "user_id": user["id"], "user_first_name": first_name,
+        "game_slug": body.game_slug or None, "free_name": free_name,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return await _pledges_view(ev, user["id"])
+
+
+@api_router.delete("/events/{event_id}/games/{pledge_id}")
+async def remove_event_game(event_id: str, pledge_id: str, user: dict = Depends(require_socio)):
+    ev = await _games_event(event_id)
+    res = await db.game_pledges.delete_one({"id": pledge_id, "event_id": ev["id"], "user_id": user["id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Gioco non trovato tra i tuoi.")
+    return await _pledges_view(ev, user["id"])
+
+
 # ========== CONSERVAZIONE DEI DATI (privacy) ==========
 # Tempi dichiarati nell'informativa privacy (frontend/src/components/LegalPages.jsx, sezione
 # "Per quanto tempo conserviamo i dati"). Se si cambiano qui vanno cambiati anche lì, e viceversa.
@@ -1805,6 +2056,7 @@ RETENTION_DAYS = {
     "cookie_consents": 1826,       # registro delle scelte sui cookie: 5 anni
     "visitor_log": 395,            # conteggio visite anonimo: 13 mesi
     "active_sessions": 2,          # visitatori online in questo momento: dato tecnico, 2 giorni
+    "game_pledges": 365,           # "Porto io" delle serate giochi: 12 mesi dalla data della serata
 }
 
 
@@ -1877,6 +2129,16 @@ async def _retention_run(apply: bool, trigger: str = "preview") -> dict:
         "Prenotazioni a eventi passati da oltre 24 mesi (dati personali rimossi)",
         unset={"cancel_token": ""},
     )
+    # "Porto io" delle serate giochi: 12 mesi dalla serata (o dalla scelta, se la serata non esiste più)
+    gp_cutoff = cut(RETENTION_DAYS["game_pledges"])
+    gp_old_ids = [
+        e["id"] for e in events
+        if e.get("id") and isinstance(e.get("date"), str) and e["date"] < gp_cutoff.strftime("%Y-%m-%d")
+    ]
+    await _delete("game_pledges", db.game_pledges,
+                  {"$or": [{"event_id": {"$in": gp_old_ids}},
+                           {"$and": [{"event_id": {"$nin": live_ids}}, _created_before(gp_cutoff)]}]},
+                  "Giochi indicati con \"Porto io\" per serate passate da oltre 12 mesi")
     await _anonymize(
         "donations", db.donations,
         {"$and": [not_done, _created_before(cut(RETENTION_DAYS["donations"]))]},
@@ -4785,6 +5047,7 @@ _EDGE_CACHE_RULES = [
     (re.compile(r"^/api/(events|projects|books|films)$"), 60),
     (re.compile(r"^/api/(events|projects|books|films)/[^/]+$"), 60),
     (re.compile(r"^/api/projects/[^/]+/photos$"), 300),
+    (re.compile(r"^/api/boardgames/search$"), 300),  # cambia solo quando l'admin importa il catalogo
     (re.compile(r"^/api/events/[^/]+/(image|calendar\.ics)$"), 300),
 ]
 

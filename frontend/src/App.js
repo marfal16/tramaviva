@@ -21,12 +21,43 @@ import { initModalA11y } from "./lib/modalA11y";
 // Pagine caricate solo quando servono: chi apre la home non scarica Admin (con la
 // libreria Excel), Area Soci, login, pagine legali e dettagli. Restano nel bundle
 // principale solo la home e ciò che la home usa.
-const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
-const Admin = lazy(() => import("./components/Admin"));
-const EventoDettaglio = lazy(() => import("./components/EventoDettaglio"));
+//
+// Dopo una nuova pubblicazione i file dei pezzi cambiano nome: chi aveva il sito già aperto (o una vecchia copia in
+// memoria) chiede un file che non esiste più e la pagina resterebbe bianca. In quel caso si ricarica la pagina una
+// volta, così il browser prende la versione nuova; se il problema resta, ci pensa ChunkErrorBoundary.
+const RELOAD_KEY = "tv_chunk_reload";
+const isChunkError = (err) =>
+  /ChunkLoadError|Loading (CSS )?chunk|Unexpected token '<'|dynamically imported module/i.test(
+    `${err?.name || ""} ${err?.message || ""}`
+  );
+const loadWithReload = (loader) =>
+  loader().then(
+    (m) => {
+      try { sessionStorage.removeItem(RELOAD_KEY); } catch { /* storage non disponibile */ }
+      return m;
+    },
+    (err) => {
+      if (!isChunkError(err)) throw err;
+      let alreadyTried = true;
+      try {
+        alreadyTried = sessionStorage.getItem(RELOAD_KEY) === "1";
+        if (!alreadyTried) sessionStorage.setItem(RELOAD_KEY, "1");
+      } catch { /* senza storage non si rischia un ciclo di ricariche */ }
+      if (!alreadyTried) {
+        window.location.reload();
+        return new Promise(() => {}); // resta sul caricamento finché la pagina si ricarica
+      }
+      throw err;
+    }
+  );
+const page = (loader) => lazy(() => loadWithReload(loader));
+const named = (loader, name) => lazy(() => loadWithReload(loader).then((m) => ({ default: m[name] })));
+const Admin = page(() => import("./components/Admin"));
+const EventoDettaglio = page(() => import("./components/EventoDettaglio"));
 const EventiArchivio = named(() => import("./components/EventiArchivio"), "EventiArchivio");
 const ProgettiPage = named(() => import("./components/Progetti"), "ProgettiPage");
 const ProgettoDettaglio = named(() => import("./components/Progetti"), "ProgettoDettaglio");
+const LaTramaETratta = named(() => import("./components/LaTramaETratta"), "LaTramaETratta");
 const LoginPage = named(() => import("./components/Auth"), "LoginPage");
 const RegisterPage = named(() => import("./components/Auth"), "RegisterPage");
 const ForgotPasswordPage = named(() => import("./components/Auth"), "ForgotPasswordPage");
@@ -41,6 +72,62 @@ const AccessibilityPage = named(() => import("./components/LegalPages"), "Access
 const PageFallback = () => (
   <div className="min-h-screen bg-tv-cream" aria-busy="true" aria-label="Caricamento pagina" />
 );
+
+// Se una pagina non si riesce a caricare (anche dopo la ricarica automatica) si mostra un messaggio con un pulsante,
+// invece di una pagina bianca. Cambiando indirizzo l'errore si azzera, così la navigazione continua a funzionare.
+class ChunkErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null, path: props.path };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  static getDerivedStateFromProps(props, state) {
+    return props.path !== state.path ? { error: null, path: props.path } : null;
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    const network = isChunkError(this.state.error);
+    return (
+      <div className="App bg-tv-cream min-h-screen flex items-center justify-center px-6">
+        <main id="main" className="max-w-md text-center" role="alert">
+          <h1 className="font-display font-black text-3xl md:text-4xl text-tv-green-deep">
+            {network ? "Il sito è stato aggiornato" : "Qualcosa non ha funzionato"}
+          </h1>
+          <p className="mt-3 text-tv-green-deep/75">
+            {network
+              ? "Ricarica la pagina per vedere la versione più recente."
+              : "Non siamo riusciti a mostrare questa pagina. Riprova tra un momento."}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-6 py-3 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 transition-colors"
+            >
+              Ricarica la pagina
+            </button>
+            <a
+              href="/"
+              className="px-6 py-3 rounded-full font-bold text-sm bg-white text-tv-green-deep border border-tv-green-deep/15 hover:bg-tv-sky/30 transition-colors"
+            >
+              Torna alla home
+            </a>
+          </div>
+        </main>
+      </div>
+    );
+  }
+}
+
+const RouteErrorBoundary = ({ children }) => {
+  const { pathname } = useLocation();
+  return <ChunkErrorBoundary path={pathname}>{children}</ChunkErrorBoundary>;
+};
 
 const Home = () => {
   useEffect(() => {
@@ -169,6 +256,7 @@ const ROUTE_TITLES = {
   "/iscrizione": "Diventa socio",
   "/club-del-libro": "Club del Libro",
   "/cineforum": "Cineforum",
+  "/la-trama-e-tratta": "La Trama è Tratta",
   "/area-soci": "Area soci",
   "/login": "Accedi",
   "/registrati": "Crea il tuo account",
@@ -253,6 +341,7 @@ function App() {
         <PaymentReturnHandler />
         <RouteTitle />
         <CookieBanner />
+        <RouteErrorBoundary>
         <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -265,6 +354,7 @@ function App() {
           <Route path="/club-del-libro" element={<ClubDelLibroPageWrapper />} />
           <Route path="/club-del-libro/:bookId" element={<LibroDettaglioPageWrapper />} />
           <Route path="/cineforum" element={<CineforumPageWrapper />} />
+          <Route path="/la-trama-e-tratta" element={<LaTramaETratta />} />
           <Route path="/area-soci" element={<AreaSoci />} />
           <Route path="/donazioni" element={<Donazioni />} />
           <Route path="/login" element={<LoginPage />} />
@@ -278,6 +368,7 @@ function App() {
           <Route path="/accessibilita" element={<AccessibilityPage />} />
         </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   );

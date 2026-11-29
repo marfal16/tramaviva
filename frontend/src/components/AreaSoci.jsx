@@ -884,7 +884,7 @@ export const AreaSoci = () => {
 
             {/* Selettore club dinamico */}
             <div className="flex gap-2 p-1.5 bg-white rounded-2xl border border-tv-green-deep/8 w-fit">
-              {CLUBS_CONFIG.map(({ key, label, icon: Icon, iconColor }) => (
+              {CLUBS_CONFIG.filter((c) => c.areaSoci !== false).map(({ key, label, icon: Icon, iconColor }) => (
                 <button
                   key={key}
                   onClick={() => setActiveClub(key)}

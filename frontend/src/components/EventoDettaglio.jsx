@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { GamePledges } from "./GamePledges";
 import axios from "axios";
 import { toast } from "sonner";
 import { icsUrl, googleCalendarUrl } from "../utils/calendarUtils";
-import { Calendar as CalendarIcon, Clock, MapPin, Users, ArrowLeft, Share2, Send, Copy, MessageCircle, BookOpen, ArrowRight } from "lucide-react";
+import { Calendar as CalendarIcon, Clock, MapPin, Users, ArrowLeft, Share2, Send, Copy, MessageCircle, BookOpen, ArrowRight, Dices } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
@@ -32,6 +33,7 @@ const categoryColor = {
   "Passeggiate": { bg: "bg-tv-mint", text: "text-tv-green-deep" },
   "Screening Salute": { bg: "bg-tv-bordeaux", text: "text-tv-cream" },
   "Corsi IT": { bg: "bg-tv-sky", text: "text-tv-green-deep" },
+  "Giochi": { bg: "bg-tv-green-deep", text: "text-tv-cream" },
 };
 
 const isPast = (dateStr) => {
@@ -395,6 +397,29 @@ export const EventoDettaglio = () => {
                     Scopri il club <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
                   </span>
                 </Link>
+              )}
+
+              {/* La Trama è Tratta: rimando al club e "Porto io" */}
+              {event.category === "Giochi" && (
+                <>
+                  <Link
+                    to="/la-trama-e-tratta"
+                    className="group mt-10 flex items-center gap-4 rounded-[2rem] bg-tv-orange/15 border border-tv-orange/30 px-5 py-4 hover:bg-tv-orange/25 transition-colors"
+                  >
+                    <div className="w-10 h-10 rounded-2xl bg-tv-orange flex items-center justify-center shrink-0" aria-hidden="true">
+                      <Dices size={18} className="text-tv-green-deep" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[10px] font-black uppercase tracking-widest text-tv-green-deep/75 mb-0.5">La Trama è Tratta · Trama Viva</div>
+                      <div className="font-bold text-tv-green-deep text-sm leading-tight">È una serata del nostro club del gioco.</div>
+                      <div className="text-xs text-tv-green-deep/75 mt-0.5">Prossime serate, giochi portati dai soci e gruppo WhatsApp.</div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-tv-green-deep/75 group-hover:text-tv-green-deep transition-colors shrink-0">
+                      Scopri il club <ArrowRight size={12} aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </Link>
+                  <GamePledges eventId={event.id} title="Porto io: i giochi della serata" className="mt-5" />
+                </>
               )}
 
               {/* Share */}

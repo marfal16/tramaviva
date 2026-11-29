@@ -55,6 +55,12 @@ const Field = ({ label, type = "text", value, onChange, placeholder, required, a
 
 // ─── Login ───────────────────────────────────────────────────────────────────
 
+// Pagina a cui tornare dopo l'accesso (?next=/la-trama-e-tratta): solo indirizzi interni al sito
+const nextPath = () => {
+  const next = new URLSearchParams(window.location.search).get("next") || "";
+  return /^\/(?![/\\])/.test(next) ? next : "/area-soci";
+};
+
 export const LoginPage = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -76,7 +82,7 @@ export const LoginPage = () => {
       const data = await r.json();
       if (!r.ok) { toast.error(typeof data.detail === "string" ? data.detail : "Errore di login"); return; }
       login(data.token, data.user);
-      navigate("/area-soci");
+      navigate(nextPath());
     } catch {
       toast.error("Errore di connessione");
     } finally {

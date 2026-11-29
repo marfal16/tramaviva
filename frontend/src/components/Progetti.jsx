@@ -1,16 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Link, useParams } from "react-router-dom";
 import {
   Wine, Mountain, Stethoscope, Laptop, Heart, Palette, Users, Sparkles,
-  ArrowLeft, ArrowRight, ExternalLink, Calendar as CalendarIcon, MapPin, X, ChevronLeft, ChevronRight,
+  ArrowLeft, ArrowRight, ExternalLink, Calendar as CalendarIcon, X, ChevronLeft, ChevronRight, Instagram,
 } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
-import { isPast } from "./Eventi";
+import { isPast, EventCard } from "./Eventi";
+import { fetchEvents } from "../lib/eventsApi";
 import { cdnThumb } from "../lib/imageTools";
 import { ClubDelLibroTeaser } from "./ClubDelLibro";
 import { CineforumTeaser } from "./Cineforum";
+import { LaTramaETrattaTeaser } from "./LaTramaETratta";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -40,6 +42,46 @@ const paragraphs = (text) => String(text || "").split(/\n{2,}/).map((p) => p.tri
 
 const fmtDate = (iso) =>
   new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
+const fmtDay = (iso) => new Date(iso).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+const fmtLongDay = (iso) => new Date(iso).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+
+// Eventi del progetto (per categoria): i prossimi in ordine di data, i passati dal più recente.
+// Le loro immagini non fanno da copertina al progetto: quasi sempre sono locandine con testo, che tagliate
+// nella card diventano illeggibili e fuorvianti. La copertina si carica dall'admin.
+const byDateAsc = (a, b) => new Date(a.date) - new Date(b.date) || String(a.time || "").localeCompare(String(b.time || ""));
+const projectEvents = (project, events) => {
+  const cats = project?.event_categories || [];
+  const mine = (events || []).filter((e) => cats.includes(e.category));
+  const upcoming = mine.filter((e) => !isPast(e.date)).sort(byDateAsc);
+  const past = mine.filter((e) => isPast(e.date)).sort((a, b) => byDateAsc(b, a));
+  return { upcoming, past };
+};
+
+// Nei testi scritti dall'admin email e indirizzi web diventano link cliccabili
+const LINKIFY_RE = /([\w.+-]+@[\w-]+(?:\.[\w-]+)+|https?:\/\/[^\s<>"]+[^\s<>".,;:!?)»])/g;
+const Linkified = ({ text }) =>
+  String(text).split(LINKIFY_RE).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const isMail = !/^https?:/i.test(part);
+    return (
+      <a
+        key={i}
+        href={isMail ? `mailto:${part}` : part}
+        {...(isMail ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+        className="font-semibold underline underline-offset-4 decoration-2 decoration-tv-green-deep/30 hover:decoration-tv-green-deep break-words"
+      >
+        {part}
+        {!isMail && <span className="sr-only"> (si apre in una nuova scheda)</span>}
+      </a>
+    );
+  });
+
+// Testo del pulsante di un argomento: quello scelto dall'admin, altrimenti il nome (la parte prima di " — ")
+const topicLinkLabel = (t) => {
+  if (t.link_label) return t.link_label;
+  const name = String(t.title || "").split(/\s[—–-]\s|:\s/)[0].trim();
+  return name && name.length <= 40 ? `Scopri ${name}` : "Scopri di più";
+};
 
 const Shell = ({ children }) => (
   <div className="App bg-tv-cream min-h-screen">
@@ -55,10 +97,12 @@ const Shell = ({ children }) => (
 export const ProgettiPage = () => {
   const [projects, setProjects] = useState(null);
   const [error, setError] = useState(false);
+  const [events, setEvents] = useState(null); // null = ancora in arrivo: le date non si mostrano
 
   useEffect(() => {
     window.scrollTo(0, 0);
     axios.get(`${API}/projects`).then((r) => setProjects(r.data)).catch(() => setError(true));
+    fetchEvents().then((d) => setEvents(Array.isArray(d) ? d : [])).catch(() => setEvents([]));
   }, []);
 
   return (
@@ -79,7 +123,19 @@ export const ProgettiPage = () => {
       {error ? (
         <p className="text-tv-green-deep/75">Non siamo riusciti a caricare i progetti. Riprova tra poco.</p>
       ) : projects === null ? (
-        <p className="text-tv-green-deep/75" data-testid="progetti-loading">Caricamento…</p>
+        // Card vuote della stessa forma: quando arrivano i progetti la pagina non salta
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6" data-testid="progetti-loading">
+          <span className="sr-only" role="status">Caricamento dei progetti…</span>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} aria-hidden="true" className="rounded-[2rem] bg-tv-green-deep/[0.06] min-h-[260px] p-7 md:p-8 flex flex-col animate-pulse">
+              <div className="w-8 h-8 rounded-lg bg-tv-green-deep/10" />
+              <div className="mt-6 h-7 w-2/3 rounded-full bg-tv-green-deep/10" />
+              <div className="mt-4 h-4 w-full rounded-full bg-tv-green-deep/[0.07]" />
+              <div className="mt-2 h-4 w-4/5 rounded-full bg-tv-green-deep/[0.07]" />
+              <div className="mt-auto h-4 w-32 rounded-full bg-tv-green-deep/10" />
+            </div>
+          ))}
+        </div>
       ) : projects.length === 0 ? (
         <p className="text-tv-green-deep/75">I progetti arrivano presto.</p>
       ) : (
@@ -87,6 +143,9 @@ export const ProgettiPage = () => {
           {projects.map((p) => {
             const Icon = iconOf(p.icon);
             const c = colorOf(p.color);
+            const cover = p.cover_url ? { src: cdnThumb(p.cover_url, 900) } : null;
+            // undefined = date non ancora arrivate (non si mostra nulla), null = nessuna data in programma
+            const next = events ? projectEvents(p, events).upcoming[0] || null : undefined;
             return (
               <Link
                 key={p.id}
@@ -94,8 +153,16 @@ export const ProgettiPage = () => {
                 data-testid={`project-card-${p.slug}`}
                 className={`${c.bg} ${c.text} group rounded-[2rem] overflow-hidden flex flex-col min-h-[260px] transition-all duration-500 hover:-translate-y-1.5 hover:shadow-[0_18px_40px_-18px_rgba(5,47,23,0.45)]`}
               >
-                {p.cover_url && (
-                  <img src={p.cover_url} alt="" loading="lazy" className="w-full h-44 md:h-52 object-cover" />
+                {cover && (
+                  <div className="h-44 md:h-52 overflow-hidden bg-tv-green-deep/10">
+                    <img
+                      src={cover.src}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                  </div>
                 )}
                 <div className="p-7 md:p-8 flex flex-col grow">
                   <div className="flex items-center justify-between gap-3">
@@ -104,6 +171,12 @@ export const ProgettiPage = () => {
                   </div>
                   <h2 className="mt-6 font-display font-black text-2xl md:text-3xl leading-tight">{p.title}</h2>
                   {p.summary && <p className="mt-2 text-sm md:text-base leading-snug">{p.summary}</p>}
+                  {next !== undefined && (
+                    <span className={`mt-5 self-start inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold ${c.chip}`}>
+                      <CalendarIcon size={13} aria-hidden="true" />
+                      {next ? <>Prossimo: {fmtDay(next.date)}</> : "Nuove date in arrivo"}
+                    </span>
+                  )}
                   <span className="mt-auto pt-6 inline-flex items-center gap-2 font-bold text-sm">
                     Scopri il progetto
                     <ArrowRight size={16} aria-hidden="true" className="transition-transform group-hover:translate-x-1" />
@@ -124,15 +197,16 @@ export const ProgettiPage = () => {
           </div>
           <h2 className="font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">
             Gruppi che si ritrovano, sempre:{" "}
-            <span className="italic font-light text-tv-bordeaux">un libro e un film ogni mese.</span>
+            <span className="italic font-light text-tv-bordeaux">un libro, un film e una partita.</span>
           </h2>
           <p className="mt-2 text-tv-green-deep/75 max-w-xl">
             Non eventi isolati, ma comunità con un ritmo: incontri periodici, discussioni, un filo che lega ogni appuntamento al successivo.
           </p>
         </div>
-        <div className="grid sm:grid-cols-2 gap-5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <ClubDelLibroTeaser />
           <CineforumTeaser />
+          <LaTramaETrattaTeaser />
         </div>
       </section>
     </Shell>
@@ -202,6 +276,32 @@ const ProjectPhotos = ({ slug }) => {
     };
   }, [open, photos.length]);
 
+  // Le foto accanto a quella aperta si scaricano in anticipo, così scorrendo compaiono subito
+  useEffect(() => {
+    if (open === null || photos.length < 2) return;
+    [open + 1, open - 1].forEach((i) => {
+      const p = photos[(i + photos.length) % photos.length];
+      if (p) new Image().src = photoSrc(p.url, 1800);
+    });
+  }, [open, photos]);
+
+  // Su telefono si scorre col dito: un trascinamento orizzontale deciso cambia foto
+  const touch = useRef(null);
+  const onTouchStart = (e) => {
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY };
+  };
+  const onTouchEnd = (e) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || photos.length < 2) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    setOpen((i) => (dx < 0 ? (i + 1) % photos.length : (i - 1 + photos.length) % photos.length));
+  };
+
   if (photos.length === 0) return null;
 
   const visible = photos.slice(0, shown);
@@ -265,7 +365,12 @@ const ProjectPhotos = ({ slug }) => {
       )}
 
       {current && (
-        <div className="fixed inset-0 z-[70] bg-tv-green-deep/90 backdrop-blur-sm flex flex-col items-center justify-center p-4" onClick={() => setOpen(null)}>
+        <div
+          className="fixed inset-0 z-[70] bg-tv-green-deep/90 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+          onClick={() => setOpen(null)}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+        >
           <h3 className="sr-only">Foto dell'evento {current.event_title}</h3>
           <button
             type="button"
@@ -303,7 +408,10 @@ const ProjectPhotos = ({ slug }) => {
           />
           <div className="mt-4 text-center text-tv-cream" onClick={(e) => e.stopPropagation()}>
             <div className="font-display font-black text-lg md:text-xl">{current.event_title}</div>
-            <div className="text-xs font-bold uppercase tracking-wider">{shortDate(current.event_date)}</div>
+            <div className="text-xs font-bold uppercase tracking-wider">
+              {shortDate(current.event_date)}
+              {photos.length > 1 && <span aria-live="polite"> · Foto {open + 1} di {photos.length}</span>}
+            </div>
             {current.event_slug && (
               <Link
                 to={`/eventi/${current.event_slug}`}
@@ -321,11 +429,103 @@ const ProjectPhotos = ({ slug }) => {
 };
 
 // ---------- Pagina di un progetto: /progetti/:slug ----------
+const INSTAGRAM_URL = "https://www.instagram.com/tramavivaaps/";
+const pillLight =
+  "inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-white text-tv-green-deep border border-tv-green-deep/15 hover:bg-tv-sky/30 transition-colors";
+const pillDark =
+  "inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 transition-colors";
+
+// Riquadro nella copertina: la prima cosa che chi arriva vuole sapere è quando può esserci
+const NextUp = ({ ev, total }) => {
+  const d = new Date(ev.date);
+  return (
+    <div className="mt-8 max-w-xl">
+      <Link
+        to={`/eventi/${ev.slug || ev.id}`}
+        data-testid="progetto-prossimo"
+        className="group/next flex items-center gap-4 rounded-2xl bg-white text-tv-green-deep p-3 pr-5 shadow-[0_10px_30px_-18px_rgba(5,47,23,0.5)] transition-transform hover:-translate-y-0.5"
+      >
+        <span className="shrink-0 w-16 h-16 rounded-xl bg-tv-green-deep text-tv-cream flex flex-col items-center justify-center leading-none" aria-hidden="true">
+          <span className="font-display font-black text-2xl">{d.getDate()}</span>
+          <span className="mt-1 text-[10px] font-bold uppercase tracking-wider">
+            {d.toLocaleDateString("it-IT", { month: "short" }).replace(".", "")}
+          </span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-tv-bordeaux">Prossimo appuntamento</span>
+          <span className="block mt-0.5 font-display font-black text-lg leading-tight line-clamp-2">{ev.title}</span>
+          <span className="block mt-0.5 text-sm text-tv-green-deep/75 first-letter:uppercase">
+            {fmtLongDay(ev.date)}{ev.time ? ` · ${ev.time}` : ""}
+          </span>
+        </span>
+        <ArrowRight size={18} aria-hidden="true" className="shrink-0 transition-transform group-hover/next:translate-x-1" />
+      </Link>
+      {total > 1 && (
+        <a href="#appuntamenti" className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold underline underline-offset-4 decoration-2">
+          Tutte le date in programma ({total})
+        </a>
+      )}
+    </div>
+  );
+};
+
+const Appointments = ({ upcoming, last }) => (
+  <section id="appuntamenti" className="mt-16 md:mt-24 scroll-mt-32" data-testid="progetto-eventi">
+    <h2 className="font-display font-black text-2xl md:text-3xl text-tv-green-deep">Prossimi appuntamenti</h2>
+    {upcoming.length > 0 ? (
+      <>
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {upcoming.slice(0, 6).map((ev) => <EventCard key={ev.id} ev={ev} />)}
+        </div>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link to="/#eventi" className={pillLight}>
+            {upcoming.length > 6 ? `Tutti gli eventi (${upcoming.length} per questo progetto)` : "Tutti gli eventi"}
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+          <Link to="/iscrizione" className={pillDark}>
+            Diventa socio <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
+      </>
+    ) : (
+      // Nessuna data: invece di un vicolo cieco, si dice cosa è successo e dove arriveranno le novità
+      <div className="mt-6 rounded-[2rem] bg-white border border-tv-green-deep/10 p-6 md:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+        <div className="max-w-xl">
+          <div className="font-display font-black text-xl md:text-2xl text-tv-green-deep">Nuove date in arrivo</div>
+          <p className="mt-2 text-tv-green-deep/75 leading-relaxed">
+            {last ? (
+              <>
+                L'ultimo appuntamento è stato{" "}
+                <Link to={`/eventi/${last.slug || last.id}`} className="font-semibold text-tv-green-deep underline underline-offset-4">
+                  {last.title.trim()}
+                </Link>
+                , il {fmtDate(last.date)}.{" "}
+              </>
+            ) : (
+              "Stiamo preparando i prossimi appuntamenti. "
+            )}
+            Le nuove date le annunciamo prima su Instagram.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3 shrink-0">
+          <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={pillDark}>
+            <Instagram size={15} aria-hidden="true" /> Seguici su Instagram
+            <span className="sr-only">(si apre in una nuova scheda)</span>
+          </a>
+          <Link to="/#eventi" className={pillLight}>
+            Altri eventi <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+    )}
+  </section>
+);
+
 export const ProgettoDettaglio = () => {
   const { slug } = useParams();
   const [project, setProject] = useState(undefined); // undefined = sta caricando, null = non esiste
   const [others, setOthers] = useState([]);
-  const [events, setEvents] = useState([]);
+  const [events, setEvents] = useState(null); // null = ancora in arrivo
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -335,6 +535,9 @@ export const ProgettoDettaglio = () => {
       .then((r) => { if (alive) setProject(r.data); })
       .catch(() => { if (alive) setProject(null); });
     axios.get(`${API}/projects`).then((r) => { if (alive) setOthers(r.data.filter((p) => p.slug !== slug)); }).catch(() => {});
+    fetchEvents()
+      .then((d) => { if (alive) setEvents(Array.isArray(d) ? d : []); })
+      .catch(() => { if (alive) setEvents([]); });
     return () => { alive = false; };
   }, [slug]);
 
@@ -343,21 +546,6 @@ export const ProgettoDettaglio = () => {
     const previous = document.title;
     document.title = `${project.title} — APS Trama Viva`;
     return () => { document.title = previous; };
-  }, [project]);
-
-  useEffect(() => {
-    if (!project || !(project.event_categories || []).length) { setEvents([]); return undefined; }
-    let alive = true;
-    axios.get(`${API}/events`).then((r) => {
-      if (!alive) return;
-      setEvents(
-        r.data
-          .filter((e) => project.event_categories.includes(e.category) && !isPast(e.date))
-          .sort((a, b) => new Date(a.date) - new Date(b.date))
-          .slice(0, 6)
-      );
-    }).catch(() => {});
-    return () => { alive = false; };
   }, [project]);
 
   if (project === undefined) {
@@ -378,6 +566,10 @@ export const ProgettoDettaglio = () => {
   const Icon = iconOf(project.icon);
   const c = colorOf(project.color);
   const topics = (project.topics || []).filter((t) => t.title || t.text || t.image_url);
+  const { upcoming, past } = projectEvents(project, events || []);
+  const cover = project.cover_url ? { src: cdnThumb(project.cover_url, 1400) } : null;
+  // Con date in programma la sezione sale subito dopo l'introduzione; senza, resta in fondo
+  const appointments = events && <Appointments upcoming={upcoming} last={past[0]} />;
 
   return (
     <Shell>
@@ -390,7 +582,7 @@ export const ProgettoDettaglio = () => {
       </Link>
 
       {/* Copertina */}
-      <section className={`${c.bg} ${c.text} rounded-[2.5rem] overflow-hidden grid ${project.cover_url ? "md:grid-cols-2" : ""}`}>
+      <section className={`${c.bg} ${c.text} rounded-[2.5rem] overflow-hidden grid ${cover ? "md:grid-cols-2" : ""}`}>
         <div className="p-8 md:p-12 flex flex-col justify-center">
           <div className="flex items-center gap-3">
             <span className={`w-12 h-12 rounded-2xl ${c.chip} flex items-center justify-center`}>
@@ -400,9 +592,10 @@ export const ProgettoDettaglio = () => {
           </div>
           <h1 className="mt-6 font-display font-black text-4xl md:text-5xl lg:text-6xl leading-[0.95]">{project.title}</h1>
           {project.summary && <p className="mt-5 text-base md:text-lg max-w-xl leading-snug">{project.summary}</p>}
+          {upcoming[0] && <NextUp ev={upcoming[0]} total={upcoming.length} />}
         </div>
-        {project.cover_url && (
-          <img src={project.cover_url} alt="" className="w-full h-64 md:h-full min-h-[280px] object-cover" />
+        {cover && (
+          <img src={cover.src} alt="" className="w-full h-64 md:h-full min-h-[280px] object-cover" />
         )}
       </section>
 
@@ -414,11 +607,13 @@ export const ProgettoDettaglio = () => {
           )}
           <div className="mt-5 space-y-4 text-tv-green-deep/85 text-base md:text-lg leading-relaxed">
             {paragraphs(project.intro_text).map((p, i) => (
-              <p key={i} className="whitespace-pre-line">{p}</p>
+              <p key={i} className="whitespace-pre-line"><Linkified text={p} /></p>
             ))}
           </div>
         </section>
       )}
+
+      {upcoming.length > 0 && appointments}
 
       {/* Argomenti */}
       {topics.length > 0 && (
@@ -427,25 +622,21 @@ export const ProgettoDettaglio = () => {
             <article key={t.id} className="grid md:grid-cols-2 gap-8 md:gap-12 items-center">
               {t.image_url && (
                 <img
-                  src={t.image_url}
+                  src={cdnThumb(t.image_url, 1100)}
                   alt={t.image_alt || ""}
                   loading="lazy"
+                  decoding="async"
                   className={`w-full h-72 md:h-96 object-cover rounded-[2rem] ${i % 2 ? "md:order-2" : ""}`}
                 />
               )}
               <div className={t.image_url ? "" : "md:col-span-2 max-w-3xl"}>
                 {t.title && <h3 className="font-display font-black text-2xl md:text-3xl leading-tight text-tv-green-deep">{t.title}</h3>}
                 <div className="mt-4 space-y-3 text-tv-green-deep/85 leading-relaxed">
-                  {paragraphs(t.text).map((p, k) => <p key={k} className="whitespace-pre-line">{p}</p>)}
+                  {paragraphs(t.text).map((p, k) => <p key={k} className="whitespace-pre-line"><Linkified text={p} /></p>)}
                 </div>
                 {isHttp(t.link_url) && (
-                  <a
-                    href={t.link_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 transition-colors"
-                  >
-                    {t.link_label || "Scopri di più"}
+                  <a href={t.link_url} target="_blank" rel="noopener noreferrer" className={`mt-5 ${pillDark}`}>
+                    {topicLinkLabel(t)}
                     <ExternalLink size={14} aria-hidden="true" />
                     <span className="sr-only">(si apre in una nuova scheda)</span>
                   </a>
@@ -459,41 +650,7 @@ export const ProgettoDettaglio = () => {
       {/* Foto degli eventi passati */}
       <ProjectPhotos slug={project.slug} />
 
-      {/* Prossimi appuntamenti */}
-      <section className="mt-16 md:mt-24" data-testid="progetto-eventi">
-        <h2 className="font-display font-black text-2xl md:text-3xl text-tv-green-deep">Prossimi appuntamenti</h2>
-        {events.length > 0 ? (
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {events.map((ev) => (
-              <Link
-                key={ev.id}
-                to={`/eventi/${ev.slug || ev.id}`}
-                className="bg-white rounded-2xl border border-tv-green-deep/10 p-5 transition-all hover:-translate-y-1 hover:shadow-md"
-              >
-                <div className="font-display font-black text-lg leading-tight text-tv-green-deep">{ev.title}</div>
-                <div className="mt-3 flex items-center gap-2 text-sm text-tv-green-deep/75">
-                  <CalendarIcon size={14} aria-hidden="true" /> {fmtDate(ev.date)}{ev.time ? ` · ${ev.time}` : ""}
-                </div>
-                {ev.location && (
-                  <div className="mt-1 flex items-center gap-2 text-sm text-tv-green-deep/75">
-                    <MapPin size={14} aria-hidden="true" /> {ev.location}
-                  </div>
-                )}
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-4 text-tv-green-deep/75">Al momento non ci sono appuntamenti in programma per questo progetto.</p>
-        )}
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link to="/#eventi" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-white text-tv-green-deep border border-tv-green-deep/15 hover:bg-tv-sky/30 transition-colors">
-            Tutti gli eventi <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-          <Link to="/iscrizione" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 transition-colors">
-            Diventa socio <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-        </div>
-      </section>
+      {upcoming.length === 0 && appointments}
 
       {/* Altri progetti */}
       {others.length > 0 && (

@@ -28,6 +28,8 @@ export const categoryColor = {
   "Passeggiate": "bg-tv-sky text-tv-green-deep",
   "Screening Salute": "bg-tv-bordeaux text-tv-cream",
   "Corsi IT": "bg-tv-sky text-tv-green-deep",
+  // L'arancione è già dei laboratori: sulle card le serate giochi usano il verde scuro, la pagina del club l'arancione
+  "Giochi": "bg-tv-green-deep text-tv-cream",
 };
 
 // Colori del calendario: stessa palette delle etichette categoria sulle card
@@ -37,9 +39,10 @@ const categoryDot = {
   "Passeggiate": "#92C8B9",
   "Screening Salute": "#5D1723",
   "Corsi IT": "#8FC2E5",
+  "Giochi": "#2D3A18",
 };
 // Categorie su fondo scuro: numero del giorno in crema invece che verde scuro
-const darkCategories = new Set(["Screening Salute"]);
+const darkCategories = new Set(["Screening Salute", "Giochi"]);
 
 const sameDay = (a, b) =>
   a.getFullYear() === b.getFullYear() &&
@@ -537,7 +540,7 @@ const FeaturedCard = ({ ev, onParticipate }) => (
   </article>
 );
 
-const EventCard = ({ ev, onParticipate, compact = false, past = false }) => {
+export const EventCard = ({ ev, compact = false, past = false }) => {
   const soldOut = !past && ev.spots <= 0;
   return (
     <article

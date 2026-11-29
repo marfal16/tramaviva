@@ -3,10 +3,11 @@ import axios from "axios";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { Logo } from "./Logo";
-import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban } from "lucide-react";
+import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices } from "lucide-react";
 import CoverSearchWidget from "./CoverSearchWidget";
 import PrivacyManager from "./AdminPrivacy";
 import ProjectsManager from "./AdminProjects";
+import BoardGamesManager from "./AdminBoardGames";
 import EventGalleryEditor from "./AdminEventGallery";
 import EventImageFraming from "./EventImageFraming";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
@@ -126,6 +127,7 @@ const NAV_GROUPS = [
     items: [
       { key: "books",     label: "Club del Libro", icon: BookOpen },
       { key: "cineforum", label: "Cineforum",      icon: Film },
+      { key: "boardgames", label: "La Trama è Tratta", icon: Dices },
     ],
   },
   { single: true, key: "donations", label: "Donazioni", icon: Heart },
@@ -138,7 +140,7 @@ const NAV = [
   { key: "privacy", label: "Privacy e dati", icon: ShieldCheck },
 ];
 
-const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT"];
+const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT", "Giochi"];
 
 const fmtItDate = (v) => {
   if (!v) return "";
@@ -2879,6 +2881,7 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
       sections: [
         { key: "books",     label: "Club del Libro", icon: BookOpen, iconBg: "bg-tv-green/15", iconColor: "text-tv-green-deep" },
         { key: "cineforum", label: "Cineforum",       icon: Film,     iconBg: "bg-tv-sky/20",   iconColor: "text-tv-green-deep" },
+        { key: "boardgames", label: "La Trama è Tratta", icon: Dices, iconBg: "bg-tv-orange/20", iconColor: "text-tv-orange" },
       ],
     },
     {
@@ -4016,6 +4019,8 @@ const Dashboard = ({ token, onLogout }) => {
               token={token}
               onReload={loadAll}
             />
+          ) : tab === "boardgames" ? (
+            <BoardGamesManager token={token} />
           ) : tab === "projects" ? (
             <ProjectsManager token={token} eventCategories={CATEGORIES} />
           ) : tab === "privacy" ? (
