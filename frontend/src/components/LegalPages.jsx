@@ -103,7 +103,7 @@ export const PrivacyPolicy = () => (
           </tr>
           <tr>
             <Td>Account area soci</Td>
-            <Td>Nome, email, password (conservata solo in forma cifrata), foto e presentazione facoltative, contenuti che pubblichi</Td>
+            <Td>Nome, email, password (conservata solo in forma cifrata), foto e presentazione facoltative, contenuti che pubblichi, giochi che indichi di portare alle serate de La Trama è Tratta («Porto io»)</Td>
             <Td>Permetterti di accedere all'area riservata ai soci e alle sue funzioni</Td>
             <Td>Rapporto associativo (art. 6.1.b) e tuo consenso (art. 6.1.a)</Td>
           </tr>
@@ -176,6 +176,7 @@ export const PrivacyPolicy = () => (
           "Prenotazioni agli eventi: 24 mesi dopo la data dell'evento; poi nome, email, telefono, messaggi e dati degli accompagnatori vengono cancellati e restano solo importi e numero di partecipanti, in forma anonima.",
           "Donazioni: 10 anni, per gli obblighi contabili e fiscali; poi restano solo importo e data, in forma anonima.",
           "Account area soci: finché l'account è attivo; puoi chiederne la chiusura in ogni momento.",
+          "Giochi indicati con «Porto io» per le serate de La Trama è Tratta: 12 mesi dopo la data della serata, poi vengono cancellati. Il tuo nome lo vedono solo i soci che hanno fatto l'accesso; gli altri visitatori leggono «lo porta un socio».",
           "Registro storico delle scelte sui cookie (raccolte fino a novembre 2026, quando abbiamo smesso di usare strumenti di statistica di terzi): 5 anni, per poter dimostrare il consenso dato.",
           "Conteggio visite anonimo: 13 mesi.",
           "Consensi facoltativi: fino alla revoca.",

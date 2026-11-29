@@ -70,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 # ========== PRIVACY, CONSENSI E ANTI-BOT ==========
 # Versione dell'informativa privacy mostrata agli utenti (tenere allineata a frontend/src/lib/legal.js)
-PRIVACY_POLICY_VERSION = "2026-11-13.2"
+PRIVACY_POLICY_VERSION = "2026-11-29.1"
 RECAPTCHA_MIN_SCORE = 0.5
 
 
