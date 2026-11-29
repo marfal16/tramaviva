@@ -108,8 +108,8 @@ export const PrivacyPolicy = () => (
             <Td>Rapporto associativo (art. 6.1.b) e tuo consenso (art. 6.1.a)</Td>
           </tr>
           <tr>
-            <Td>Recensioni dei giochi (ludoteca de La Trama è Tratta)</Td>
-            <Td>Nome che indichi (o nome e iniziale del cognome dell'account), voto, testo, data; se sei socio o hai partecipato a una serata in cui il gioco è arrivato, l'indicazione «verificata»</Td>
+            <Td>Recensioni e giochi aggiunti alla ludoteca de La Trama è Tratta</Td>
+            <Td>Nome che indichi (o nome e iniziale del cognome dell'account), voto, testo, data; se sei socio o hai partecipato a una serata in cui il gioco è arrivato, l'indicazione «verificata». Per i giochi che aggiungi al catalogo: nome, giocatori, durata e foto della scatola; registriamo chi l'ha aggiunto, ma non lo mostriamo</Td>
             <Td>Pubblicare la tua recensione accanto al gioco</Td>
             <Td>Tuo consenso (art. 6.1.a)</Td>
           </tr>

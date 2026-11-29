@@ -202,6 +202,9 @@ export const GiocoDettaglio = () => {
         <GameCover game={game} className="w-full max-w-[300px] aspect-[3/4] rounded-[1.75rem] shadow-[0_18px_40px_-20px_rgba(5,47,23,0.5)]" />
         <div>
           <div className="flex flex-wrap gap-2">
+            {game.status === "provisional" && (
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-tv-orange text-tv-green-deep">Nuovo · aggiunto da un socio</span>
+            )}
             {(game.categories || []).map((c, i) => (
               <Link key={c} to={`/la-trama-e-tratta/ludoteca?categoria=${c}`} className="px-3 py-1 rounded-full text-xs font-bold bg-tv-orange/20 text-tv-green-deep hover:bg-tv-orange/35">
                 {game.category_titles?.[i] || c}

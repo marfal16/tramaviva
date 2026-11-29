@@ -70,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 # ========== PRIVACY, CONSENSI E ANTI-BOT ==========
 # Versione dell'informativa privacy mostrata agli utenti (tenere allineata a frontend/src/lib/legal.js)
-PRIVACY_POLICY_VERSION = "2026-11-29.3"
+PRIVACY_POLICY_VERSION = "2026-11-29.4"
 RECAPTCHA_MIN_SCORE = 0.5
 
 
@@ -1864,7 +1864,7 @@ class BoardGameImport(BaseModel):
 # Campi pubblici di un gioco: quelli che servono a riconoscerlo e a scegliere
 _GAME_PUBLIC = {"_id": 0, "slug": 1, "title": 1, "year": 1, "players_min": 1, "players_max": 1, "playtime_min": 1,
                 "playtime_max": 1, "age_min": 1, "complexity": 1, "cover_cdn": 1, "cover_credit": 1, "tramaroll_url": 1,
-                "categories": 1}
+                "categories": 1, "status": 1}
 
 
 @api_router.post("/admin/boardgames/import", dependencies=[Depends(require_admin)])
@@ -1879,6 +1879,7 @@ async def admin_import_boardgames(body: BoardGameImport):
         doc = g.model_dump()
         doc["search_text"] = _search_text(g.title, g.original_title, *g.alt_titles)
         doc["updated_at"] = now
+        doc["source"] = "tramaroll"
         old = existing.get(g.slug)
         if old is None:
             added += 1
@@ -1948,24 +1949,57 @@ async def admin_copy_boardgame_covers(limit: int = 8, retry_failed: bool = False
     return {"copied": sum(1 for _, u in results if u), "failed": sum(1 for _, u in results if not u), **status}
 
 
-@api_router.get("/boardgames/search")
-async def search_boardgames(q: str = "", limit: int = 8):
-    """Giochi che corrispondono a quello che si sta scrivendo: prima chi inizia così, poi i più conosciuti."""
+_COMMON_WORDS = {"il", "lo", "la", "i", "gli", "le", "di", "del", "della", "dei", "da", "in", "e", "un", "una", "the", "of",
+                 "and", "a", "gioco", "giochi", "game", "games", "tavolo", "carte", "edizione", "edition"}
+
+
+def _similar_titles(needle: str, docs: list, n: int = 5, cutoff: float = 0.72) -> list:
+    """Giochi con un titolo simile (errori di battitura): confronta l'intero titolo e le parole significative."""
+    import difflib
+    scored = []
+    needle_words = [w for w in needle.split() if w not in _COMMON_WORDS]
+    for d in docs:
+        text = d.get("search_text") or ""
+        best = difflib.SequenceMatcher(None, needle, text).ratio()
+        words = [x for x in text.split() if x not in _COMMON_WORDS]
+        for w in needle_words:
+            if len(w) >= 3 and words:
+                best = max(best, max(difflib.SequenceMatcher(None, w, x).ratio() for x in words) * (0.95 if len(needle.split()) > 1 else 1))
+        if best >= cutoff:
+            scored.append((best, d))
+    scored.sort(key=lambda t: (-t[0], -(t[1].get("popularity") or 0)))
+    return [d for _, d in scored[:n]]
+
+
+async def _find_games(q: str, limit: int, fuzzy: bool = True) -> list:
+    """Ricerca tollerante: tutte le parole scritte (in qualsiasi ordine, anche a metà), poi, se non basta, i titoli
+    simili per chi sbaglia una lettera ("catn" trova Catan)."""
     needle = _search_text(q)[:60]
     if len(needle) < 2:
         return []
-    limit = max(1, min(limit, 20))
-    pattern = re.escape(needle)
-    games = await db.boardgames.find(
-        {"search_text": {"$regex": pattern}}, {**_GAME_PUBLIC, "search_text": 1, "popularity": 1},
-    ).sort("popularity", -1).to_list(200)
-    starts = re.compile(rf"(^| ){pattern}")
+    words = [w for w in needle.split() if w][:6]
+    projection = {**_GAME_PUBLIC, "search_text": 1, "popularity": 1}
+    query = {"$and": [{"search_text": {"$regex": rf"(^| ){re.escape(w)}"}} for w in words]}
+    games = await db.boardgames.find(query, projection).sort("popularity", -1).to_list(200)
+    if not games:  # parole attaccate o dentro altre parole ("gestionale" in "gioco gestionale")
+        games = await db.boardgames.find({"search_text": {"$regex": re.escape(needle)}}, projection).sort("popularity", -1).to_list(200)
+    starts = re.compile(rf"(^| ){re.escape(needle)}")
     games.sort(key=lambda g: (0 if g["search_text"].startswith(needle) else 1 if starts.search(g["search_text"]) else 2,
                               -(g.get("popularity") or 0)))
+    if fuzzy and not games and len(needle) >= 3:
+        seen = {g["slug"] for g in games}
+        everything = await db.boardgames.find({}, projection).to_list(5000)
+        games += [d for d in _similar_titles(needle, everything, n=limit) if d["slug"] not in seen]
     for g in games:
         g.pop("search_text", None)
         g.pop("popularity", None)
     return games[:limit]
+
+
+@api_router.get("/boardgames/search")
+async def search_boardgames(q: str = "", limit: int = 8):
+    """Giochi che corrispondono a quello che si sta scrivendo: prima chi inizia così, poi i più conosciuti."""
+    return await _find_games(q, max(1, min(limit, 20)))
 
 
 def _optional_user_id(authorization: Optional[str]) -> Optional[str]:
@@ -2239,6 +2273,10 @@ async def list_boardgames(category: Optional[str] = None, players: Optional[int]
     limit = max(1, min(limit, 96))
     offset = max(0, offset)
     query = _catalog_query(category, players if players and 1 <= players <= 20 else None, time, q)
+    if q and len(_search_text(q)) >= 2:  # con la ricerca a parole, anche fuori ordine e con errori di battitura
+        found = await _find_games(q, 200)
+        query.pop("search_text", None)
+        query["slug"] = {"$in": [g["slug"] for g in found]}
     total = await db.boardgames.count_documents(query)
     games = await db.boardgames.find(query, _GAME_PUBLIC).sort([("popularity", -1), ("title", 1)]).skip(offset).limit(limit).to_list(limit)
     return {"total": total, "games": await _with_ratings(games)}
@@ -2399,6 +2437,224 @@ async def admin_delete_game_review(review_id: str):
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Recensione non trovata")
     return {"ok": True}
+
+
+# ----- Giochi che non sono nel catalogo: li aggiunge chi li porta, l'admin li sistema -----
+# Un gioco aggiunto da un socio entra subito (status "provisional", etichetta "Nuovo"): ha scheda, recensioni e si
+# può portare alle serate. Dall'admin si unisce a un gioco del catalogo, si tiene ("approved") o si propone su TramaRoll.
+# Gli slug iniziano con "tv-": le importazioni da TramaRoll non li toccano mai.
+TRAMAROLL_SITE = "https://trama-roll.vercel.app"
+
+
+class LocalGameIn(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    players_min: Optional[int] = Field(default=None, ge=1, le=100)
+    players_max: Optional[int] = Field(default=None, ge=1, le=100)
+    playtime_min: Optional[int] = Field(default=None, ge=1, le=10000)
+    playtime_max: Optional[int] = Field(default=None, ge=1, le=10000)
+    image_data: Optional[str] = Field(default=None, max_length=8_000_000)
+
+
+async def _game_adder(authorization: Optional[str], booking_tokens: Optional[str]) -> Optional[str]:
+    """Può aggiungere un gioco chi ha un account o chi è prenotato a una serata giochi non ancora passata."""
+    user_id = _optional_user_id(authorization)
+    if user_id and await db.users.find_one({"id": user_id}, {"_id": 0, "id": 1}):
+        return f"u:{user_id}"
+    tokens = [t.strip() for t in (booking_tokens or "").split(",") if t.strip()][:30]
+    if tokens:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        games_events = await db.events.distinct("id", {"category": GAMES_CATEGORY, "date": {"$gte": today}})
+        s = await db.event_signups.find_one({"cancel_token": {"$in": tokens}, "event_id": {"$in": games_events}}, {"_id": 0, "id": 1})
+        if s:
+            return f"s:{s['id']}"
+    return None
+
+
+async def _same_title_game(text: str) -> Optional[dict]:
+    candidates = await db.boardgames.find(
+        {"search_text": {"$regex": rf"(^| ){re.escape(text)}"}}, {**_GAME_PUBLIC, "alt_titles": 1, "original_title": 1},
+    ).to_list(100)
+    for g in candidates:
+        names = [g.get("title"), g.get("original_title"), *(g.get("alt_titles") or [])]
+        if any(n and _search_text(n) == text for n in names):
+            g.pop("alt_titles", None)
+            g.pop("original_title", None)
+            return g
+    return None
+
+
+@api_router.post("/boardgames", dependencies=[Depends(verify_recaptcha("add_game"))])
+async def add_local_boardgame(body: LocalGameIn, authorization: Optional[str] = Header(default=None),
+                              x_booking_tokens: Optional[str] = Header(default=None)):
+    adder = await _game_adder(authorization, x_booking_tokens)
+    if not adder:
+        raise HTTPException(status_code=403, detail="Per aggiungere un gioco accedi o prenotati a una serata.")
+    title = re.sub(r"\s+", " ", body.title).strip()
+    text = _search_text(title)
+    if len(text) < 2:
+        raise HTTPException(status_code=400, detail="Scrivi il nome del gioco.")
+    # Se c'è già (stesso titolo o titolo alternativo), si usa quello: niente doppioni
+    existing = await _same_title_game(text)
+    if existing:
+        return {"game": existing, "existing": True}
+    pmin, pmax = body.players_min, body.players_max
+    if pmin and pmax and pmin > pmax:
+        pmin, pmax = pmax, pmin
+    cover = None
+    if body.image_data:
+        if not body.image_data.startswith("data:image/"):
+            raise HTTPException(status_code=400, detail="La foto non è un'immagine.")
+        cover = await _upload_to_cloudinary(body.image_data, folder="tramaviva/boardgames-soci")
+    base = make_slug(title)[:60].strip("-") or "gioco"
+    slug = f"tv-{base}"
+    while await db.boardgames.find_one({"slug": slug}, {"_id": 0, "slug": 1}):
+        slug = f"tv-{base}-{secrets.token_hex(2)}"
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "slug": slug, "title": title, "alt_titles": [], "search_text": text, "source": "local", "status": "provisional",
+        "players_min": pmin, "players_max": pmax, "playtime_min": body.playtime_min, "playtime_max": body.playtime_max,
+        "categories": [], "popularity": 0, "cover_cdn": cover, "added_by": adder, "created_at": now, "updated_at": now,
+    }
+    await db.boardgames.insert_one(dict(doc))
+    return {"game": {k: doc.get(k) for k in _GAME_PUBLIC if k != "_id"}, "existing": False}
+
+
+# ---- Admin: giochi da sistemare ----
+class GameMergeIn(BaseModel):
+    into: str = Field(min_length=1, max_length=200)
+
+
+class FreeNameLinkIn(BaseModel):
+    free_name: str = Field(min_length=1, max_length=80)
+    into: Optional[str] = Field(default=None, max_length=200)  # se manca, si crea un gioco con quel nome
+
+
+class LocalGameEditIn(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    players_min: Optional[int] = Field(default=None, ge=1, le=100)
+    players_max: Optional[int] = Field(default=None, ge=1, le=100)
+    playtime_min: Optional[int] = Field(default=None, ge=1, le=10000)
+    playtime_max: Optional[int] = Field(default=None, ge=1, le=10000)
+    categories: List[str] = Field(default_factory=list, max_length=20)
+
+
+@api_router.get("/admin/boardgames/pending", dependencies=[Depends(require_admin)])
+async def admin_pending_boardgames():
+    """Giochi aggiunti dai soci da controllare e nomi scritti a mano nelle serate, con i giochi del catalogo simili."""
+    from urllib.parse import quote
+    projection = {**_GAME_PUBLIC, "search_text": 1, "popularity": 1, "source": 1}
+    catalog = await db.boardgames.find({"source": {"$ne": "local"}}, projection).to_list(5000)
+    pledge_counts = {r["_id"]: r["n"] for r in await db.game_pledges.aggregate(
+        [{"$match": {"game_slug": {"$ne": None}}}, {"$group": {"_id": "$game_slug", "n": {"$sum": 1}}}]).to_list(5000)}
+    review_counts = {r["_id"]: r["n"] for r in await db.game_reviews.aggregate(
+        [{"$group": {"_id": "$game_slug", "n": {"$sum": 1}}}]).to_list(5000)}
+
+    def suggestions(text: str) -> list:
+        return [{"slug": d["slug"], "title": d["title"], "year": d.get("year"), "cover_cdn": d.get("cover_cdn")}
+                for d in _similar_titles(text, catalog, n=3, cutoff=0.6)]
+
+    provisional = await db.boardgames.find({"status": "provisional"}, projection).sort("created_at", -1).to_list(500)
+    games = [{
+        **{k: g.get(k) for k in ("slug", "title", "players_min", "players_max", "playtime_min", "playtime_max", "cover_cdn")},
+        "pledges": pledge_counts.get(g["slug"], 0), "reviews": review_counts.get(g["slug"], 0),
+        "suggestions": suggestions(g["search_text"]),
+        "tramaroll_propose_url": f"{TRAMAROLL_SITE}/proponi?tipo=boardgame&q={quote(g['title'])}",
+    } for g in provisional]
+    free = await db.game_pledges.aggregate([
+        {"$match": {"game_slug": None, "free_name": {"$ne": None}}},
+        {"$group": {"_id": {"$toLower": "$free_name"}, "name": {"$first": "$free_name"}, "n": {"$sum": 1}}},
+        {"$sort": {"n": -1}},
+    ]).to_list(500)
+    free_names = [{"name": f["name"], "pledges": f["n"], "suggestions": suggestions(_search_text(f["name"]))} for f in free]
+    return {"games": games, "free_names": free_names}
+
+
+async def _move_game_refs(src: str, dst: str):
+    """Sposta su un altro gioco tutto quello che riguarda il primo: giochi portati alle serate e recensioni."""
+    await db.game_pledges.update_many({"game_slug": src}, {"$set": {"game_slug": dst}})
+    async for r in db.game_reviews.find({"game_slug": src}, {"_id": 0, "id": 1, "user_id": 1}):
+        dup = r.get("user_id") and await db.game_reviews.find_one({"game_slug": dst, "user_id": r["user_id"]}, {"_id": 0, "id": 1})
+        if dup:  # chi aveva già recensito il gioco giusto tiene quella recensione
+            await db.game_reviews.delete_one({"id": r["id"]})
+        else:
+            await db.game_reviews.update_one({"id": r["id"]}, {"$set": {"game_slug": dst}})
+
+
+@api_router.post("/admin/boardgames/{slug}/merge", dependencies=[Depends(require_admin)])
+async def admin_merge_boardgame(slug: str, body: GameMergeIn):
+    """"È questo": il gioco aggiunto da un socio era già nel catalogo. Serate e recensioni passano su quello giusto."""
+    if slug == body.into:
+        raise HTTPException(status_code=400, detail="Scegli un gioco diverso.")
+    src = await db.boardgames.find_one({"slug": slug}, {"_id": 0, "source": 1})
+    if not src or src.get("source") != "local":
+        raise HTTPException(status_code=404, detail="Si possono unire solo i giochi aggiunti sul sito.")
+    if not await db.boardgames.find_one({"slug": body.into}, {"_id": 0, "slug": 1}):
+        raise HTTPException(status_code=404, detail="Gioco di destinazione non trovato.")
+    await _move_game_refs(slug, body.into)
+    await db.boardgames.delete_one({"slug": slug})
+    return {"ok": True, "into": body.into}
+
+
+@api_router.post("/admin/boardgames/{slug}/approve", dependencies=[Depends(require_admin)])
+async def admin_approve_boardgame(slug: str):
+    """"Va bene così": il gioco resta nel catalogo del sito, senza l'etichetta Nuovo."""
+    res = await db.boardgames.update_one({"slug": slug, "source": "local"}, {"$set": {"status": "approved"}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Gioco non trovato tra quelli aggiunti sul sito.")
+    return {"ok": True}
+
+
+@api_router.put("/admin/boardgames/{slug}", dependencies=[Depends(require_admin)])
+async def admin_edit_local_boardgame(slug: str, body: LocalGameEditIn):
+    title = re.sub(r"\s+", " ", body.title).strip()
+    cats = {c["slug"] for c in await _game_categories()}
+    res = await db.boardgames.update_one({"slug": slug, "source": "local"}, {"$set": {
+        "title": title, "search_text": _search_text(title), "players_min": body.players_min, "players_max": body.players_max,
+        "playtime_min": body.playtime_min, "playtime_max": body.playtime_max,
+        "categories": [c for c in body.categories if c in cats], "updated_at": datetime.now(timezone.utc).isoformat(),
+    }})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Si modificano qui solo i giochi aggiunti sul sito.")
+    return {"ok": True}
+
+
+@api_router.delete("/admin/boardgames/{slug}", dependencies=[Depends(require_admin)])
+async def admin_delete_local_boardgame(slug: str):
+    """Toglie un gioco aggiunto per sbaglio. Nelle serate resta come nome scritto a mano."""
+    g = await db.boardgames.find_one({"slug": slug, "source": "local"}, {"_id": 0, "title": 1})
+    if not g:
+        raise HTTPException(status_code=404, detail="Si tolgono qui solo i giochi aggiunti sul sito.")
+    await db.game_pledges.update_many({"game_slug": slug}, {"$set": {"game_slug": None, "free_name": g["title"]}})
+    await db.game_reviews.delete_many({"game_slug": slug})
+    await db.boardgames.delete_one({"slug": slug})
+    return {"ok": True}
+
+
+@api_router.post("/admin/boardgames/free-names/link", dependencies=[Depends(require_admin)])
+async def admin_link_free_name(body: FreeNameLinkIn):
+    """Un nome scritto a mano in una serata diventa un gioco: uno del catalogo, oppure uno nuovo con quel nome."""
+    name_re = re.compile(f"^{re.escape(body.free_name.strip())}$", re.IGNORECASE)
+    target = body.into
+    if target:
+        if not await db.boardgames.find_one({"slug": target}, {"_id": 0, "slug": 1}):
+            raise HTTPException(status_code=404, detail="Gioco non trovato.")
+    else:
+        first = await db.game_pledges.find_one({"game_slug": None, "free_name": name_re}, {"_id": 0, "free_name": 1})
+        title = re.sub(r"\s+", " ", (first or {}).get("free_name") or body.free_name).strip()
+        existing = await _same_title_game(_search_text(title))
+        if existing:
+            target = existing["slug"]
+        else:
+            base = make_slug(title)[:60].strip("-") or "gioco"
+            target = f"tv-{base}"
+            while await db.boardgames.find_one({"slug": target}, {"_id": 0, "slug": 1}):
+                target = f"tv-{base}-{secrets.token_hex(2)}"
+            now = datetime.now(timezone.utc).isoformat()
+            await db.boardgames.insert_one({"slug": target, "title": title, "alt_titles": [], "search_text": _search_text(title),
+                                            "source": "local", "status": "approved", "categories": [], "popularity": 0,
+                                            "created_at": now, "updated_at": now})
+    res = await db.game_pledges.update_many({"game_slug": None, "free_name": name_re}, {"$set": {"game_slug": target, "free_name": None}})
+    return {"ok": True, "into": target, "updated": res.modified_count}
 
 
 # ========== CONSERVAZIONE DEI DATI (privacy) ==========

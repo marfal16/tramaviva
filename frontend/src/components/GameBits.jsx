@@ -43,7 +43,10 @@ export const GameCard = ({ game, className = "" }) => (
     to={gamePath(game.slug)}
     className={`group flex flex-col rounded-2xl bg-white border border-tv-green-deep/10 overflow-hidden hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-14px_rgba(5,47,23,0.35)] transition-all ${className}`}
   >
-    <div className="aspect-[3/4] bg-tv-green-deep/[0.06] overflow-hidden">
+    <div className="relative aspect-[3/4] bg-tv-green-deep/[0.06] overflow-hidden">
+      {game.status === "provisional" && (
+        <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-tv-orange text-tv-green-deep">Nuovo</span>
+      )}
       {game.cover_cdn ? (
         <img src={game.cover_cdn} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
       ) : (

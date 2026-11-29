@@ -15,6 +15,160 @@ const Stat = ({ label, value, tone = "" }) => (
   </div>
 );
 
+// Giochi da sistemare: quelli aggiunti dai soci e i nomi scritti a mano nelle serate
+const TargetSearch = ({ onChoose }) => {
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState([]);
+  useEffect(() => {
+    const t = q.trim();
+    if (t.length < 2) { setRes([]); return undefined; }
+    const h = setTimeout(() => axios.get(`${API}/boardgames/search`, { params: { q: t } }).then((r) => setRes(r.data.filter((g) => !g.slug.startsWith("tv-")))).catch(() => setRes([])), 250);
+    return () => clearTimeout(h);
+  }, [q]);
+  return (
+    <div className="relative">
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca il gioco giusto nel catalogo…" aria-label="Cerca il gioco giusto nel catalogo"
+        className="w-full px-3 py-2 rounded-full bg-white border border-tv-green-deep/15 text-xs text-tv-green-deep focus:outline-none focus:ring-2 focus:ring-tv-orange" />
+      {res.length > 0 && (
+        <ul className="absolute z-10 left-0 right-0 mt-1 rounded-xl bg-white border border-tv-green-deep/10 shadow-lg max-h-56 overflow-auto">
+          {res.map((g) => (
+            <li key={g.slug}>
+              <button type="button" onClick={() => { onChoose(g); setQ(""); setRes([]); }} className="w-full text-left px-3 py-2 text-xs hover:bg-tv-orange/15">
+                <strong>{g.title}</strong>{g.year ? ` · ${g.year}` : ""}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+
+const PendingGames = ({ token, categories }) => {
+  const headers = { Authorization: `Bearer ${token}` };
+  const [data, setData] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const load = useCallback(() => {
+    axios.get(`${API}/admin/boardgames/pending`, { headers }).then((r) => setData(r.data)).catch(() => setData({ games: [], free_names: [] }));
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [load]);
+
+  const run = async (fn, ok) => {
+    try { await fn(); toast.success(ok); load(); } catch (e) { toast.error(e?.response?.data?.detail || "Operazione non riuscita."); }
+  };
+  const merge = (g, target) => {
+    if (!window.confirm(`Unire «${g.title}» a «${target.title}»? Serate e recensioni passano su «${target.title}».`)) return;
+    run(() => axios.post(`${API}/admin/boardgames/${g.slug}/merge`, { into: target.slug }, { headers }), `Unito a ${target.title}.`);
+  };
+  const approve = (g) => run(() => axios.post(`${API}/admin/boardgames/${g.slug}/approve`, null, { headers }), `${g.title} resta nel catalogo.`);
+  const remove = (g) => {
+    if (!window.confirm(`Togliere «${g.title}» dal catalogo? Nelle serate resterà come nome scritto a mano; le sue recensioni si cancellano.`)) return;
+    run(() => axios.delete(`${API}/admin/boardgames/${g.slug}`, { headers }), "Gioco tolto.");
+  };
+  const linkFree = (f, target) => run(
+    () => axios.post(`${API}/admin/boardgames/free-names/link`, { free_name: f.name, into: target?.slug }, { headers }),
+    target ? `«${f.name}» ora è ${target.title}.` : `Creato il gioco «${f.name}».`,
+  );
+  const saveEdit = (e) => {
+    e.preventDefault();
+    const num = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
+    run(() => axios.put(`${API}/admin/boardgames/${editing.slug}`, {
+      title: editing.title, players_min: num(editing.players_min), players_max: num(editing.players_max),
+      playtime_min: num(editing.playtime_min), playtime_max: num(editing.playtime_max), categories: editing.categories || [],
+    }, { headers }), "Scheda aggiornata.").then(() => setEditing(null));
+  };
+  const field = "w-20 px-2 py-1.5 rounded-lg border border-tv-green-deep/15 text-xs";
+
+  if (!data) return null;
+  const empty = data.games.length === 0 && data.free_names.length === 0;
+  return (
+    <div>
+      <h3 className="font-display font-black text-xl text-tv-green-deep">Giochi da sistemare {!empty && <span className="text-tv-orange">({data.games.length + data.free_names.length})</span>}</h3>
+      <p className="mt-1 text-sm text-tv-green-deep/70 max-w-2xl">
+        Giochi aggiunti dai soci perché non erano nel catalogo, e nomi scritti a mano nelle serate. Se era già nel catalogo
+        con un altro nome, uniscilo; se è giusto, tienilo; se vuoi la scheda completa, proponilo su TramaRoll.
+      </p>
+      {empty ? (
+        <p className="mt-3 text-sm text-tv-green-deep/60">Niente da sistemare. 🎉</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {data.games.map((g) => (
+            <li key={g.slug} className="rounded-2xl bg-white border border-tv-orange/40 p-4">
+              <div className="flex gap-3">
+                {g.cover_cdn ? <img src={g.cover_cdn} alt="" className="w-12 h-16 object-cover rounded-lg" /> : <div className="w-12 h-16 rounded-lg bg-tv-orange/20" aria-hidden="true" />}
+                <div className="flex-1 min-w-0 text-sm">
+                  <div className="font-bold text-tv-green-deep">{g.title} <span className="ml-1 text-[10px] font-black uppercase tracking-wider text-tv-orange">Nuovo</span></div>
+                  <div className="text-xs text-tv-green-deep/65">
+                    {[g.players_min || g.players_max ? `${g.players_min || "?"}–${g.players_max || "?"} giocatori` : null, g.playtime_min ? `${g.playtime_min}–${g.playtime_max || "?"} min` : null].filter(Boolean).join(" · ") || "Senza dettagli"}
+                    {` · ${g.pledges} ${g.pledges === 1 ? "serata" : "serate"} · ${g.reviews} ${g.reviews === 1 ? "recensione" : "recensioni"}`}
+                  </div>
+                  {g.suggestions.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-tv-green-deep/60">Forse è:</span>
+                      {g.suggestions.map((s) => (
+                        <button key={s.slug} type="button" onClick={() => merge(g, s)} className="px-2.5 py-1 rounded-full text-xs font-bold bg-tv-green/25 text-tv-green-deep hover:bg-tv-green/45">
+                          {s.title}{s.year ? ` (${s.year})` : ""}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-2 max-w-sm"><TargetSearch onChoose={(t) => merge(g, t)} /></div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => approve(g)} className="px-3 py-1.5 rounded-full text-xs font-bold bg-tv-green-deep text-tv-cream">Va bene così</button>
+                    <button type="button" onClick={() => setEditing(editing?.slug === g.slug ? null : { ...g, categories: [] })} className="px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-tv-green-deep/15 text-tv-green-deep">Modifica</button>
+                    <a href={g.tramaroll_propose_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-tv-green-deep/15 text-tv-green-deep">
+                      Proponi su TramaRoll <ExternalLink size={11} aria-hidden="true" />
+                    </a>
+                    <button type="button" onClick={() => remove(g)} className="px-3 py-1.5 rounded-full text-xs font-bold text-tv-bordeaux hover:bg-tv-bordeaux/10">Togli</button>
+                  </div>
+                  {editing?.slug === g.slug && (
+                    <form onSubmit={saveEdit} className="mt-3 p-3 rounded-xl bg-tv-cream/60 space-y-2 text-xs">
+                      <input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} aria-label="Nome" className="w-full px-3 py-1.5 rounded-lg border border-tv-green-deep/15" />
+                      <div className="flex flex-wrap items-center gap-2">
+                        Giocatori <input type="number" min="1" value={editing.players_min ?? ""} onChange={(e) => setEditing({ ...editing, players_min: e.target.value })} className={field} aria-label="Giocatori minimo" />
+                        – <input type="number" min="1" value={editing.players_max ?? ""} onChange={(e) => setEditing({ ...editing, players_max: e.target.value })} className={field} aria-label="Giocatori massimo" />
+                        Minuti <input type="number" min="1" value={editing.playtime_min ?? ""} onChange={(e) => setEditing({ ...editing, playtime_min: e.target.value })} className={field} aria-label="Durata minima" />
+                        – <input type="number" min="1" value={editing.playtime_max ?? ""} onChange={(e) => setEditing({ ...editing, playtime_max: e.target.value })} className={field} aria-label="Durata massima" />
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {categories.map((c) => {
+                          const on = (editing.categories || []).includes(c.slug);
+                          return (
+                            <button key={c.slug} type="button" aria-pressed={on} onClick={() => setEditing({ ...editing, categories: on ? editing.categories.filter((x) => x !== c.slug) : [...(editing.categories || []), c.slug] })}
+                              className={`px-2.5 py-1 rounded-full border ${on ? "bg-tv-green-deep text-tv-cream border-tv-green-deep" : "bg-white border-tv-green-deep/15"}`}>{c.title}</button>
+                          );
+                        })}
+                      </div>
+                      <button type="submit" className="px-3 py-1.5 rounded-full font-bold bg-tv-green-deep text-tv-cream">Salva</button>
+                    </form>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+          {data.free_names.map((f) => (
+            <li key={f.name} className="rounded-2xl bg-white border border-dashed border-tv-green-deep/25 p-4 text-sm">
+              <div className="font-bold text-tv-green-deep">«{f.name}» <span className="font-normal text-xs text-tv-green-deep/60">scritto a mano · {f.pledges} {f.pledges === 1 ? "volta" : "volte"}</span></div>
+              {f.suggestions.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-tv-green-deep/60">Forse è:</span>
+                  {f.suggestions.map((s) => (
+                    <button key={s.slug} type="button" onClick={() => linkFree(f, s)} className="px-2.5 py-1 rounded-full text-xs font-bold bg-tv-green/25 text-tv-green-deep hover:bg-tv-green/45">{s.title}</button>
+                  ))}
+                </div>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="w-full max-w-sm"><TargetSearch onChoose={(t) => linkFree(f, t)} /></div>
+                <button type="button" onClick={() => linkFree(f, null)} className="px-3 py-1.5 rounded-full text-xs font-bold bg-tv-green-deep text-tv-cream">Crea il gioco «{f.name}»</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 // Recensioni dei giochi: le ultime pubblicate, con la possibilità di toglierle
 const ReviewsManager = ({ token }) => {
   const headers = { Authorization: `Bearer ${token}` };
@@ -69,6 +223,7 @@ const ReviewsManager = ({ token }) => {
 export const BoardGamesManager = ({ token }) => {
   const headers = { Authorization: `Bearer ${token}` };
   const [status, setStatus] = useState(null);
+  const [categories, setCategories] = useState([]);
   const [busy, setBusy] = useState("");
   const [progress, setProgress] = useState(null); // { done, total }
   const [q, setQ] = useState("");
@@ -81,6 +236,9 @@ export const BoardGamesManager = ({ token }) => {
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); return () => { stopRef.current = true; }; }, [load]);
+  useEffect(() => {
+    axios.get(`${API}/boardgames/rows`, { params: { per_row: 4 } }).then((r) => setCategories(r.data.categories || [])).catch(() => {});
+  }, []);
 
   const importFile = async (file) => {
     if (!file) return;
@@ -227,6 +385,8 @@ export const BoardGamesManager = ({ token }) => {
           </ul>
         )}
       </div>
+
+      <PendingGames token={token} categories={categories} />
 
       <ReviewsManager token={token} />
     </div>

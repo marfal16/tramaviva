@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Dices, Plus, Search, Users, Clock, X, Loader2, Heart, HandHelping, PackageCheck } from "lucide-react";
+import { Dices, Plus, Search, Users, Clock, X, Loader2, Heart, HandHelping, PackageCheck, Camera } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { getBookingToken, onBookingChange, takeBookingFromUrl } from "../lib/bookings";
+import { getAllBookingTokens, getBookingToken, onBookingChange, takeBookingFromUrl } from "../lib/bookings";
+import { recaptchaHeaders, useRecaptcha, antiSpamMessage } from "../lib/recaptcha";
+import { shrinkImage } from "../lib/imageTools";
 import { gamePath } from "./GameBits";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -26,7 +28,7 @@ const Cover = ({ game, size = "w-10 h-14" }) =>
   );
 
 // Ricerca nel catalogo: mentre si scrive compaiono i giochi; se non c'è, si aggiunge il nome a mano.
-const GamePicker = ({ onPick, busy, label, placeholder }) => {
+const GamePicker = ({ onPick, onAddNew, busy, label, placeholder }) => {
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
@@ -56,7 +58,8 @@ const GamePicker = ({ onPick, busy, label, placeholder }) => {
   ];
   const choose = async (opt) => {
     if (!opt || busy) return;
-    const ok = await onPick(opt.game ? { game_slug: opt.game.slug } : { free_name: opt.free });
+    if (!opt.game) { onAddNew(opt.free); setQ(""); setResults([]); setOpen(false); setActive(-1); return; }
+    const ok = await onPick({ game_slug: opt.game.slug });
     if (ok) { setQ(""); setResults([]); setOpen(false); setActive(-1); }
   };
   const onKeyDown = (e) => {
@@ -155,6 +158,85 @@ const LikeButton = ({ pledge, canLike, onToggle, busy, request }) => {
   );
 };
 
+// Mini-scheda per un gioco che non è nel catalogo: nome, per quanti è, quanto dura, foto della scatola.
+// Il gioco entra subito (con l'etichetta "Nuovo") e lo sistemano poi gli amministratori.
+const PLAYER_CHOICES = [["2", 2, 2], ["2–4", 2, 4], ["3–6", 3, 6], ["5–10", 5, 10], ["Più di 10", 10, 30]];
+const TIME_CHOICES = [["Fino a 30 min", 10, 30], ["30–60 min", 30, 60], ["1–2 ore", 60, 120], ["Più di 2 ore", 120, 240]];
+
+const AddGameForm = ({ initialName, onCreated, onCancel, authHeaders }) => {
+  useRecaptcha();
+  const [name, setName] = useState(initialName);
+  const [players, setPlayers] = useState(null);
+  const [time, setTime] = useState(null);
+  const [photo, setPhoto] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const choice = (active) => `px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+    active ? "bg-tv-green-deep text-tv-cream border-tv-green-deep" : "bg-white text-tv-green-deep border-tv-green-deep/15 hover:border-tv-green-deep/40"}`;
+
+  const onPhoto = async (file) => {
+    if (!file) return;
+    try { setPhoto(await shrinkImage(file, 1200, 0.82)); } catch (e) { toast.error(e.message); }
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (name.trim().length < 2) { toast.error("Scrivi il nome del gioco."); return; }
+    setBusy(true);
+    try {
+      const p = PLAYER_CHOICES.find((c) => c[0] === players);
+      const t = TIME_CHOICES.find((c) => c[0] === time);
+      const tokens = getAllBookingTokens();
+      const r = await axios.post(`${API}/boardgames`, {
+        title: name.trim(), players_min: p?.[1], players_max: p?.[2], playtime_min: t?.[1], playtime_max: t?.[2], image_data: photo || undefined,
+      }, { headers: { ...authHeaders, ...(await recaptchaHeaders("add_game")), ...(tokens.length ? { "X-Booking-Tokens": tokens.join(",") } : {}) } });
+      if (r.data.existing) toast.info(`C'era già: ${r.data.game.title}. Usiamo quello.`);
+      await onCreated(r.data.game);
+    } catch (err) {
+      toast.error(antiSpamMessage(err) || err?.response?.data?.detail || "Non siamo riusciti ad aggiungerlo. Riprova.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-3 rounded-2xl border border-dashed border-tv-orange/70 bg-tv-orange/[0.06] p-4 space-y-3" aria-label="Aggiungi un gioco al catalogo">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="text-sm font-bold text-tv-green-deep">Aggiungilo al catalogo</div>
+          <p className="text-xs text-tv-green-deep/65">Bastano 20 secondi: così lo trova anche chi verrà dopo di te.</p>
+        </div>
+        <button type="button" onClick={onCancel} aria-label="Annulla" className="p-1.5 rounded-full text-tv-green-deep/50 hover:text-tv-green-deep hover:bg-tv-green-deep/5"><X size={15} aria-hidden="true" /></button>
+      </div>
+      <div>
+        <label htmlFor="add-game-name" className="text-xs font-bold text-tv-green-deep">Nome del gioco</label>
+        <input id="add-game-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120}
+          className="mt-1 w-full px-4 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm text-tv-green-deep focus:outline-none focus:ring-2 focus:ring-tv-orange" />
+      </div>
+      <fieldset>
+        <legend className="text-xs font-bold text-tv-green-deep">Per quanti giocatori? <span className="font-normal text-tv-green-deep/55">(facoltativo)</span></legend>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {PLAYER_CHOICES.map(([l]) => <button key={l} type="button" aria-pressed={players === l} className={choice(players === l)} onClick={() => setPlayers(players === l ? null : l)}>{l}</button>)}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="text-xs font-bold text-tv-green-deep">Quanto dura una partita? <span className="font-normal text-tv-green-deep/55">(facoltativo)</span></legend>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {TIME_CHOICES.map(([l]) => <button key={l} type="button" aria-pressed={time === l} className={choice(time === l)} onClick={() => setTime(time === l ? null : l)}>{l}</button>)}
+        </div>
+      </fieldset>
+      <div className="flex items-center gap-3">
+        {photo ? <img src={photo} alt="Foto della scatola" className="w-12 h-16 object-cover rounded-lg" /> : null}
+        <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold bg-white border border-tv-green-deep/15 text-tv-green-deep cursor-pointer hover:border-tv-green-deep/40">
+          <Camera size={14} aria-hidden="true" /> {photo ? "Cambia foto" : "Foto della scatola (facoltativa)"}
+          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => onPhoto(e.target.files?.[0])} />
+        </label>
+      </div>
+      <button type="submit" disabled={busy} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 disabled:opacity-60">
+        {busy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />} Aggiungi e continua
+      </button>
+    </form>
+  );
+};
+
 // "Porto io": i giochi della serata. Chi è prenotato porta un gioco, ne chiede uno, mette mi piace;
 // chi non è prenotato vede l'elenco senza nomi.
 export const GamePledges = ({ eventId, title = "Giochi in arrivo", className = "", bookingHref = null }) => {
@@ -162,6 +244,7 @@ export const GamePledges = ({ eventId, title = "Giochi in arrivo", className = "
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState("bring");
+  const [adding, setAdding] = useState(null); // nome del gioco da aggiungere al catalogo
   const [bookingToken, setBookingToken] = useState(() => getBookingToken(eventId));
 
   useEffect(() => {
@@ -365,10 +448,20 @@ export const GamePledges = ({ eventId, title = "Giochi in arrivo", className = "
               </p>
               <GamePicker
                 onPick={pick}
+                onAddNew={(name) => setAdding(name)}
                 busy={busy}
                 label={mode === "bring" ? "Che gioco porti?" : "Che gioco cerchi?"}
                 placeholder={mode === "bring" ? "Che gioco porti? Catan, Dixit, Uno…" : "Che gioco cerchi? Wingspan, Azul…"}
               />
+              {adding !== null && (
+                <AddGameForm
+                  key={adding}
+                  initialName={adding}
+                  authHeaders={headers().headers}
+                  onCancel={() => setAdding(null)}
+                  onCreated={async (game) => { const ok = await pick({ game_slug: game.slug }); if (ok) setAdding(null); }}
+                />
+              )}
             </>
           ) : (
             <div className="text-sm text-tv-green-deep/80 space-y-1.5">
