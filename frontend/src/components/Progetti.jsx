@@ -9,6 +9,8 @@ import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { isPast } from "./Eventi";
 import { cdnThumb } from "../lib/imageTools";
+import { ClubDelLibroTeaser } from "./ClubDelLibro";
+import { CineforumTeaser } from "./Cineforum";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -112,6 +114,27 @@ export const ProgettiPage = () => {
           })}
         </div>
       )}
+
+      {/* I nostri club: gruppi con un appuntamento fisso */}
+      <section className="mt-16 md:mt-20" data-testid="progetti-club">
+        <div className="mb-8">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="w-2.5 h-2.5 rounded-full bg-tv-bordeaux" />
+            <span className="text-xs font-black uppercase tracking-widest text-tv-green-deep/75">I nostri club</span>
+          </div>
+          <h2 className="font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">
+            Gruppi che si ritrovano, sempre:{" "}
+            <span className="italic font-light text-tv-bordeaux">un libro e un film ogni mese.</span>
+          </h2>
+          <p className="mt-2 text-tv-green-deep/75 max-w-xl">
+            Non eventi isolati, ma comunità con un ritmo: incontri periodici, discussioni, un filo che lega ogni appuntamento al successivo.
+          </p>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-5">
+          <ClubDelLibroTeaser />
+          <CineforumTeaser />
+        </div>
+      </section>
     </Shell>
   );
 };

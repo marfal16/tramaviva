@@ -76,7 +76,7 @@ export const Iscrizione = () => {
             to="/iscrizione"
             className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full bg-tv-green-deep text-tv-cream font-bold text-base hover:bg-tv-green-deep/85 transition-colors"
           >
-            Voglio far parte della trama <ArrowRight size={18} />
+            Unisciti alla trama <ArrowRight size={18} />
           </Link>
           <div className="text-center md:text-left">
             <p className="text-sm text-tv-green-deep/75">

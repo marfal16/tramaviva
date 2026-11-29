@@ -30,7 +30,7 @@ const values = [
   {
     icon: Zap,
     title: "Seri ma non seriosi",
-    body: "Siamo un'Associazione di Promozione Sociale (APS), ma prima di tutto uno spazio umano e accogliente: la leggerezza di una chiacchierata tra amici e sempre un buon motivo per ritrovarsi.",
+    body: "Siamo un'associazione registrata, con regole e conti trasparenti, ma prima di tutto uno spazio umano e accogliente: la leggerezza di una chiacchierata tra amici e sempre un buon motivo per ritrovarsi.",
     color: "bg-tv-sky",
     text: "text-tv-green-deep",
     chip: "bg-tv-green-deep/10",
@@ -65,26 +65,13 @@ export const ChiSiamo = () => (
           </h2>
         </div>
         <p className="md:col-span-5 text-lg text-tv-green-deep/80 leading-relaxed">
-          Siamo partiti da una domanda semplice:{" "}
-          <b>perché, da adulti, è diventato così difficile fare nuove amicizie?</b>{" "}
-          Da qui è nata Trama Viva: un nome che parla di fili intrecciati, connessioni
-          autentiche e qualcosa di vivo, in continuo movimento.
-        </p>
-      </div>
-
-      {/* Il nostro modo di fare eventi */}
-      <div className="mt-10 md:mt-12 border-l-4 border-tv-bordeaux pl-6 md:pl-10 max-w-4xl">
-        <p className="text-lg md:text-xl text-tv-green-deep/80 leading-relaxed">
-          Non organizziamo eventi per riempire una sala, ma per creare occasioni reali d'incontro.
-          Momenti in cui due persone che prima non si conoscevano possano ritrovarsi, a fine serata, a dirsi:
-        </p>
-        <p className="mt-3 font-display font-black italic text-3xl md:text-4xl leading-tight text-tv-bordeaux">
-          «Ci vediamo settimana prossima?»
+          Siamo un gruppo di amici con la voglia di rendere più viva la vita del territorio.
+          Quattro fili tengono insieme tutto quello che facciamo.
         </p>
       </div>
 
       {/* Valori */}
-      <div className="mt-10 md:mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+      <div className="mt-8 md:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
         {values.map((v, i) => (
           <div
             key={v.title}
@@ -105,10 +92,11 @@ export const ChiSiamo = () => (
         <div className="md:col-span-7">
           <h3 className="text-xs font-bold uppercase tracking-[0.3em] text-tv-orange mb-4">La nostra missione</h3>
           <p className="text-lg md:text-xl leading-relaxed">
-            TRAMA VIVA APS è un'associazione di promozione sociale senza scopo di lucro, iscritta al
-            Registro Unico Nazionale del Terzo Settore. Promuoviamo la socialità e il contrasto
-            all'isolamento nel territorio vesuviano con attività culturali, ricreative e di benessere
-            aperte a tutte le età.
+            Trama Viva è un'associazione senza scopo di lucro: nessuno ci guadagna, quote e contributi
+            servono solo a far vivere le attività, organizzate soprattutto da volontari. Siamo un'
+            <b>APS</b>, cioè un'associazione di promozione sociale iscritta al Registro Unico Nazionale
+            del Terzo Settore: un ente riconosciuto che lavora per la comunità, con attività culturali,
+            ricreative e di benessere aperte a tutte le età.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
@@ -122,7 +110,7 @@ export const ChiSiamo = () => (
               to="/iscrizione"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold border border-tv-cream/40 hover:bg-tv-cream/10 transition-colors"
             >
-              Diventa socio
+              Unisciti alla trama
             </Link>
           </div>
         </div>

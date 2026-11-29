@@ -1,11 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import React from "react";
 import { ThreadsBg } from "./ThreadsBg";
 import { ArrowDownRight, Sparkles } from "lucide-react";
-import { ClubDelLibroTeaser } from "./ClubDelLibro";
-import { CineforumTeaser } from "./Cineforum";
-import { useIsDesktop } from "../lib/useMediaQuery";
-import { fetchEvents } from "../lib/eventsApi";
 
 export const Hero = () => {
   const scrollTo = (href) => (e) => {
@@ -13,30 +8,6 @@ export const Hero = () => {
     const el = document.querySelector(href);
     if (el) el.scrollIntoView({ behavior: "smooth" });
   };
-
-  const [events, setEvents] = useState([]);
-  useEffect(() => {
-    fetchEvents()
-      .then(data => setEvents(Array.isArray(data) ? data : []))
-      .catch(() => {});
-  }, []);
-
-  const upcomingEvents = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return events
-      .filter(ev => { const d = new Date(ev.date); d.setHours(0,0,0,0); return d >= today; })
-      .sort((a, b) => new Date(a.date) - new Date(b.date));
-  }, [events]);
-
-  const isDesktop = useIsDesktop();
-
-  // Timer live — aggiorna ogni secondo per il countdown
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
 
   return (
     <section
@@ -54,7 +25,7 @@ export const Hero = () => {
         <div className="md:col-span-8">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-tv-green-deep/90 text-tv-cream text-xs font-bold uppercase tracking-wider mb-8">
             <Sparkles size={14} />
-            APS · Associazione di Promozione Sociale
+            Associazione no profit · Area vesuviana
           </div>
           <h1 className="font-display font-black text-5xl sm:text-6xl lg:text-8xl leading-[0.95] tracking-tight text-tv-green-deep">
             Intrecciamo{" "}
@@ -64,8 +35,9 @@ export const Hero = () => {
             <span className="italic font-light text-tv-bordeaux">opportunità</span>.
           </h1>
           <p className="mt-8 max-w-xl text-lg md:text-xl text-tv-green-deep/75 font-medium">
-            Ogni filo conta. Noi siamo <b className="text-tv-green-deep">Trama Viva</b> —
-            l'APS che tesse relazioni autentiche tra persone, per far crescere una comunità viva.
+            Siamo <b className="text-tv-green-deep">Trama Viva</b>: organizziamo laboratori, serate giochi,
+            passeggiate, club del libro e cineforum nell'area vesuviana.
+            Porta la tua comitiva o vieni da solo: a ogni attività la cerchia si allarga.
           </p>
           <div className="mt-10 flex flex-wrap gap-3">
             <a
@@ -83,45 +55,32 @@ export const Hero = () => {
               data-testid="hero-cta-iscrizione"
               className="btn-tv inline-flex items-center gap-2 px-7 py-4 rounded-full bg-tv-orange text-tv-green-deep font-bold text-base hover:bg-tv-orange/90"
             >
-              Diventa socio: unisciti alla trama
+              Unisciti alla trama
             </a>
           </div>
 
-          {/* I nostri club: su desktop riempiono la colonna sotto i pulsanti
-              (su mobile hanno una sezione subito dopo l'hero, vedi ClubsSection in App.js) */}
-          {isDesktop && (
-            <div className="mt-14" data-testid="hero-clubs">
-              <div className="mb-4">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="w-2 h-2 rounded-full bg-tv-bordeaux" />
-                  <span className="text-xs font-black uppercase tracking-widest text-tv-green-deep/75">I nostri club</span>
-                </div>
-                <div className="font-display font-black text-2xl text-tv-green-deep leading-tight">
-                  Gruppi che si ritrovano, sempre:{" "}
-                  <span className="italic font-light text-tv-bordeaux">un libro e un film ogni mese.</span>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <ClubDelLibroTeaser />
-                <CineforumTeaser />
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="md:col-span-4 md:pb-4">
-          {/* Tagline card */}
-          <div className="relative rounded-[2rem] p-7 bg-tv-green text-tv-green-deep shadow-[0_20px_60px_-20px_rgba(5,47,23,0.4)] rotate-[-2deg]">
-            <div className="text-xs font-bold uppercase tracking-widest mb-2">
+          {/* Il racconto: la solita serata e come la riscriviamo */}
+          <div className="relative rounded-[2rem] p-7 bg-tv-green text-tv-green-deep shadow-[0_20px_60px_-20px_rgba(5,47,23,0.4)] rotate-[-2deg]" data-testid="hero-story">
+            <div className="text-xs font-bold uppercase tracking-widest mb-3">
               La nostra trama
             </div>
-            <div className="font-display font-black text-3xl leading-tight">
-              Ogni<br />filo<br />conta.
-            </div>
-            <div className="mt-4 text-sm font-medium">
-              Vogliamo intrecciare storie, passioni e persone per creare una community fatta di valori condivisi.
-              Diamo vita ad esperienze e momenti di condivisione autentici, in cui sentirci liberi di creare legami veri. Diventa socio e prendi parte all’avventura.
-            </div>
+            <p className="font-display font-black text-2xl leading-tight">
+              Lo conosci il copione del sabato sera?
+            </p>
+            <p className="mt-3 text-[15px] font-medium leading-relaxed">
+              Stesso bar, stessa pizzeria, stessi discorsi della settimana prima. Gli amici sono
+              quelli giusti: è la serata che non sorprende più.
+            </p>
+            <p className="mt-3 text-[15px] font-medium leading-relaxed">
+              Noi lo riscriviamo, con un laboratorio, una partita, un sentiero, un film da discutere.
+              Finché, a fine serata, qualcuno che poche ore prima non conoscevi ti chiede:
+            </p>
+            <p className="mt-4 pr-12 font-display font-black italic text-2xl leading-tight text-tv-bordeaux">
+              «Ci vediamo settimana prossima?»
+            </p>
             <svg viewBox="0 0 100 100" className="absolute -bottom-6 -right-6 w-20 h-20 opacity-90">
               <circle cx="50" cy="50" r="44" fill="#F9ECD4" />
               <g stroke="#551118" strokeWidth="1.5" fill="none">
@@ -144,81 +103,6 @@ export const Hero = () => {
             </div>
           </div>
 
-          {/* Countdown prossimo evento */}
-          {upcomingEvents.length > 0 && (() => {
-            const primary = upcomingEvents[0];
-            const others = upcomingEvents.slice(1);
-            const target = new Date(primary.date);
-            if (primary.time) {
-              const [h, m] = primary.time.split(":");
-              target.setHours(parseInt(h), parseInt(m), 0, 0);
-            } else {
-              target.setHours(0, 0, 0, 0);
-            }
-            const msLeft = Math.max(0, target - now);
-            const days = Math.floor(msLeft / 86400000);
-            const hours = Math.floor((msLeft % 86400000) / 3600000);
-            const minutes = Math.floor((msLeft % 3600000) / 60000);
-            const seconds = Math.floor((msLeft % 60000) / 1000);
-            const units = days === 0
-              ? [{ v: hours, l: "hh" }, { v: minutes, l: "mm" }, { v: seconds, l: "ss" }]
-              : [{ v: days, l: "gg" }, { v: hours, l: "hh" }, { v: minutes, l: "mm" }, { v: seconds, l: "ss" }];
-            return (
-              <div className="mt-5 rounded-[2rem] border border-tv-green/40 bg-tv-green/20 p-5">
-                <div className="text-[10px] font-black uppercase tracking-widest text-tv-green-deep/75 mb-2">📅 Prossimo evento</div>
-                <h3 className="font-display font-black text-base leading-tight text-tv-green-deep mb-0.5">{primary.title}</h3>
-                <p className="text-xs text-tv-green-deep/75 mb-3">
-                  {new Date(primary.date).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}
-                  {primary.time ? ` · ${primary.time}` : ""}
-                  {primary.location ? ` · ${primary.location}` : ""}
-                </p>
-                {msLeft === 0 ? (
-                  <span className="font-display font-black text-xl text-tv-orange">È ora! 🎉</span>
-                ) : (
-                  <div className="flex gap-1.5 mb-3">
-                    {units.map(({ v, l }) => (
-                      <div key={l} className="text-center bg-tv-green-deep/10 rounded-xl px-2 py-2 flex-1">
-                        <div className="font-display font-black text-xl leading-none tabular-nums text-tv-green-deep">{String(v).padStart(2, "0")}</div>
-                        <div className="text-[9px] uppercase text-tv-green-deep/75 mt-0.5">{l}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <Link
-                  to={`/eventi/${primary.slug || primary.id}`}
-                  className="block text-center px-4 py-2 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green-deep/85 transition-colors"
-                >
-                  Partecipa →
-                </Link>
-                {others.length > 0 && (
-                  <div className="mt-3 pt-3 border-t border-tv-green-deep/15 flex flex-col gap-1.5">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-tv-green-deep/75">Anche in arrivo</span>
-                    {others.slice(0, 3).map(ev => {
-                      const evDay = new Date(ev.date); evDay.setHours(0,0,0,0);
-                      const todayDay = new Date(now); todayDay.setHours(0,0,0,0);
-                      const d = Math.max(0, Math.floor((evDay - todayDay) / 86400000));
-                      return (
-                        <Link key={ev.id} to={`/eventi/${ev.slug || ev.id}`}
-                          className="flex items-center gap-2 px-3 py-2 min-h-[36px] rounded-xl bg-tv-green-deep/8 hover:bg-tv-green-deep/15 transition-colors">
-                          <span className="text-[11px] font-black text-tv-bordeaux shrink-0 tabular-nums">{d === 0 ? "Oggi" : `${d}gg`}</span>
-                          <span className="text-xs text-tv-green-deep/75 font-medium leading-tight">{ev.title}</span>
-                        </Link>
-                      );
-                    })}
-                    {others.length > 3 && (
-                      <a
-                        href="#eventi"
-                        onClick={scrollTo("#eventi")}
-                        className="mt-1 px-3 py-2 text-xs font-bold text-tv-green-deep underline underline-offset-2 hover:text-tv-bordeaux"
-                      >
-                        Tutti i {upcomingEvents.length} eventi in programma →
-                      </a>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
         </div>
       </div>
 

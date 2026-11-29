@@ -218,7 +218,7 @@ export const Navbar = () => {
               </div>
             ) : (
               <Link to="/login"
-                className="btn-tv ml-2 px-5 py-2.5 rounded-full text-sm font-bold bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85">
+                className="ml-2 px-4 py-2.5 rounded-full text-sm font-bold text-tv-green-deep border border-tv-green-deep/25 hover:bg-tv-green-deep/5 transition-colors">
                 Area soci
               </Link>
             )}

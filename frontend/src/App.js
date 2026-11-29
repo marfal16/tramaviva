@@ -10,14 +10,13 @@ import Iscrizione from "./components/Iscrizione";
 import { IscrizioneExpanded } from "./components/IscrizioneExpanded";
 import Contatti from "./components/Contatti";
 import Footer from "./components/Footer";
-import { ClubDelLibro, ClubDelLibroTeaser } from "./components/ClubDelLibro";
-import { Cineforum, CineforumTeaser } from "./components/Cineforum";
+import { ClubDelLibro } from "./components/ClubDelLibro";
+import { Cineforum } from "./components/Cineforum";
 import { LibroDettaglio } from "./components/LibroDettaglio";
 import { AuthProvider } from "./context/AuthContext";
 import { Donazioni, DonazioniTeaser } from "./components/Donazioni";
 import CookieBanner from "./components/CookieBanner";
 import { initModalA11y } from "./lib/modalA11y";
-import { useIsDesktop } from "./lib/useMediaQuery";
 
 // Pagine caricate solo quando servono: chi apre la home non scarica Admin (con la
 // libreria Excel), Area Soci, login, pagine legali e dettagli. Restano nel bundle
@@ -43,35 +42,6 @@ const PageFallback = () => (
   <div className="min-h-screen bg-tv-cream" aria-busy="true" aria-label="Caricamento pagina" />
 );
 
-// Su desktop i club stanno nell'hero (sotto i pulsanti); su mobile hanno questa sezione
-// subito dopo l'hero. Si monta solo in uno dei due punti, così le chiamate API partono una volta.
-const ClubsSection = () => {
-  const isDesktop = useIsDesktop();
-  if (isDesktop) return null;
-  return (
-  <section className="pt-10 pb-2">
-    <div className="mx-auto max-w-7xl px-6 md:px-10">
-      <div className="mb-8">
-        <div className="flex items-center gap-2 mb-3">
-          <span className="w-2.5 h-2.5 rounded-full bg-tv-bordeaux" />
-          <span className="text-xs font-black uppercase tracking-widest text-tv-green-deep/75">I nostri club</span>
-        </div>
-        <h2 className="font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">
-          Gruppi che si ritrovano, sempre.
-        </h2>
-        <p className="mt-2 text-tv-green-deep/75 max-w-xl">
-          Non eventi isolati, ma comunità con un ritmo: incontri periodici, discussioni, un filo che lega ogni appuntamento al successivo.
-        </p>
-      </div>
-      <div className="grid sm:grid-cols-2 gap-5">
-        <ClubDelLibroTeaser />
-        <CineforumTeaser />
-      </div>
-    </div>
-  </section>
-  );
-};
-
 const Home = () => {
   useEffect(() => {
     const io = new IntersectionObserver(
@@ -91,11 +61,10 @@ const Home = () => {
       <Navbar />
       <main id="main">
         <Hero />
-        <ClubsSection />
         <ChiSiamo />
         <Eventi />
-        <DonazioniTeaser />
         <Iscrizione />
+        <DonazioniTeaser />
         <Contatti />
       </main>
       <Footer />

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { Calendar as CalendarIcon, MapPin, Clock, Users, ArrowRight, ChevronDown, X, LayoutGrid, CalendarDays, Star } from "lucide-react";
+import { Calendar as CalendarIcon, MapPin, Clock, Users, ArrowRight, ChevronDown, X, LayoutGrid, CalendarDays, Star, Euro, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { Calendar as DayCalendar } from "./ui/calendar";
 import { it } from "date-fns/locale";
@@ -576,6 +576,15 @@ const EventCard = ({ ev, onParticipate, compact = false, past = false }) => {
               Sold out
             </span>
           )}
+          {!past && (ev.solo_soci ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-tv-bordeaux text-tv-cream">
+              <Lock size={10} aria-hidden="true" /> Solo soci
+            </span>
+          ) : (
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-tv-green-deep/[0.07] text-tv-green-deep">
+              Aperto a tutti
+            </span>
+          ))}
         </div>
       </div>
       <h3 className="font-display font-black text-xl md:text-2xl text-tv-green-deep leading-tight">
@@ -593,6 +602,15 @@ const EventCard = ({ ev, onParticipate, compact = false, past = false }) => {
         {(ev.location || ev.maps_url) && (
           <div className="flex items-center gap-2">
             <MapPin size={14} /> <PlaceLink place={ev.location} url={ev.maps_url} />
+          </div>
+        )}
+        {!past && (ev.contributo > 0 || ev.contributo_volontario) && (
+          <div className="flex items-center gap-2 font-semibold text-tv-green-deep">
+            <Euro size={14} aria-hidden="true" />
+            {ev.contributo > 0 ? `Contributo ${ev.contributo} €` : "Offerta libera"}
+            {ev.contributo > 0 && ev.contributo_note === "Da versare direttamente alla struttura" && (
+              <span className="font-normal text-tv-green-deep/75">· alla struttura</span>
+            )}
           </div>
         )}
         {!compact && !past && ev.spots <= 5 && (
