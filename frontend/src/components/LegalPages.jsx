@@ -103,7 +103,7 @@ export const PrivacyPolicy = () => (
           </tr>
           <tr>
             <Td>Account area soci</Td>
-            <Td>Nome, email, password (conservata solo in forma cifrata), foto e presentazione facoltative, contenuti che pubblichi, giochi che indichi di portare o che chiedi alle serate de La Trama è Tratta e i tuoi «mi piace»</Td>
+            <Td>Nome, email, password (conservata solo in forma cifrata), foto e presentazione facoltative, contenuti che pubblichi, giochi che indichi di portare o che chiedi alle serate de La Trama è Tratta, film che proponi alle serate del Cineforum e i tuoi «mi piace»; per i giochi e i film che aggiungi ai cataloghi registriamo chi li ha aggiunti, senza mostrarlo</Td>
             <Td>Permetterti di accedere all'area riservata ai soci e alle sue funzioni</Td>
             <Td>Rapporto associativo (art. 6.1.b) e tuo consenso (art. 6.1.a)</Td>
           </tr>
@@ -182,7 +182,7 @@ export const PrivacyPolicy = () => (
           "Prenotazioni agli eventi: 24 mesi dopo la data dell'evento; poi nome, email, telefono, messaggi e dati degli accompagnatori vengono cancellati e restano solo importi e numero di partecipanti, in forma anonima.",
           "Donazioni: 10 anni, per gli obblighi contabili e fiscali; poi restano solo importo e data, in forma anonima.",
           "Account area soci: finché l'account è attivo; puoi chiederne la chiusura in ogni momento.",
-          "Giochi che porti o chiedi e «mi piace» alle serate de La Trama è Tratta: 12 mesi dopo la data della serata, poi vengono cancellati. Il tuo nome lo vedono solo le persone prenotate alla stessa serata; gli altri visitatori leggono «un partecipante». Per riconoscerti come prenotato usiamo il codice della tua prenotazione, salvato nel tuo browser dopo che ti prenoti o apri il link «La tua serata» della mail.",
+          "Giochi che porti o chiedi, film che proponi e «mi piace» alle serate de La Trama è Tratta e del Cineforum: 12 mesi dopo la data della serata, poi vengono cancellati. Il tuo nome lo vedono solo le persone prenotate alla stessa serata; gli altri visitatori leggono «un partecipante». Per riconoscerti come prenotato usiamo il codice della tua prenotazione, salvato nel tuo browser dopo che ti prenoti o apri il link «La tua serata» della mail.",
           "Registro storico delle scelte sui cookie (raccolte fino a novembre 2026, quando abbiamo smesso di usare strumenti di statistica di terzi): 5 anni, per poter dimostrare il consenso dato.",
           "Recensioni dei giochi: restano pubblicate finché non le togli tu (dalla pagina del gioco, con l'account o dallo stesso browser) o non ci chiedi di cancellarle.",
           "Conteggio visite anonimo: 13 mesi.",
@@ -248,7 +248,7 @@ export const CookiePolicy = () => (
         <tbody>
           <tr><Td>socio_token</Td><Td>Trama Viva (local storage)</Td><Td>Mantiene l'accesso all'area soci dopo il login</Td><Td>Fino al logout (la sessione scade dopo 7 giorni)</Td></tr>
           <tr><Td>tv_review_tokens</Td><Td>Trama Viva (local storage)</Td><Td>Ricorda le recensioni dei giochi che hai scritto senza account, così puoi toglierle da questo browser</Td><Td>Finché non cancelli i dati del sito dal browser</Td></tr>
-          <tr><Td>tv_booking_…</Td><Td>Trama Viva (local storage)</Td><Td>Ricorda il codice della tua prenotazione a una serata de La Trama è Tratta, così puoi dire che giochi porti o chiedi senza creare un account</Td><Td>Finché non cancelli i dati del sito dal browser</Td></tr>
+          <tr><Td>tv_booking_…</Td><Td>Trama Viva (local storage)</Td><Td>Ricorda il codice della tua prenotazione a una serata de La Trama è Tratta o del Cineforum, così puoi proporre e votare senza creare un account</Td><Td>Finché non cancelli i dati del sito dal browser</Td></tr>
           <tr><Td>tv_cookie_notice</Td><Td>Trama Viva (local storage)</Td><Td>Ricorda che hai letto l'avviso sui cookie, così non te lo mostriamo di nuovo</Td><Td>Finché non cancelli i dati del sito</Td></tr>
           <tr><Td>tv_session_id</Td><Td>Trama Viva (session storage)</Td><Td>Identificativo casuale e anonimo per contare in forma aggregata quante persone visitano il sito. Non contiene dati personali e non salviamo il tuo indirizzo IP.</Td><Td>Fino alla chiusura della scheda del browser</Td></tr>
           <tr><Td>Password della community (club)</Td><Td>Trama Viva (local storage)</Td><Td>Evita di reinserire la password dei club quando torni</Td><Td>Finché non cancelli i dati del sito</Td></tr>

@@ -2,11 +2,12 @@ import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { GamePledges } from "./GamePledges";
+import { MoviePicks } from "./MoviePicks";
 import { rememberBooking } from "../lib/bookings";
 import axios from "axios";
 import { toast } from "sonner";
 import { icsUrl, googleCalendarUrl } from "../utils/calendarUtils";
-import { Calendar as CalendarIcon, Clock, MapPin, Users, ArrowLeft, Share2, Send, Copy, MessageCircle, BookOpen, ArrowRight, Dices } from "lucide-react";
+import { Calendar as CalendarIcon, Clock, MapPin, Users, ArrowLeft, Share2, Send, Copy, MessageCircle, BookOpen, ArrowRight, Dices, Film } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
@@ -35,6 +36,7 @@ const categoryColor = {
   "Screening Salute": { bg: "bg-tv-bordeaux", text: "text-tv-cream" },
   "Corsi IT": { bg: "bg-tv-sky", text: "text-tv-green-deep" },
   "Giochi": { bg: "bg-tv-green-deep", text: "text-tv-cream" },
+  "Cineforum": { bg: "bg-tv-sky", text: "text-tv-green-deep" },
 };
 
 const isPast = (dateStr) => {
@@ -422,6 +424,29 @@ export const EventoDettaglio = () => {
                     </span>
                   </Link>
                   <GamePledges eventId={event.id} title="Porto io: i giochi della serata" className="mt-5" bookingHref="#prenota" />
+                </>
+              )}
+
+              {/* Cineforum: rimando al club e "Il film della serata" */}
+              {event.category === "Cineforum" && (
+                <>
+                  <Link
+                    to="/cineforum"
+                    className="group mt-10 flex items-center gap-4 rounded-[2rem] bg-tv-sky/20 border border-tv-sky/40 px-5 py-4 hover:bg-tv-sky/30 transition-colors"
+                  >
+                    <div className="w-10 h-10 rounded-2xl bg-tv-sky flex items-center justify-center shrink-0" aria-hidden="true">
+                      <Film size={18} className="text-tv-green-deep" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[10px] font-black uppercase tracking-widest text-tv-green-deep/75 mb-0.5">Cineforum · Trama Viva</div>
+                      <div className="font-bold text-tv-green-deep text-sm leading-tight">Il film lo scelgono i prenotati.</div>
+                      <div className="text-xs text-tv-green-deep/75 mt-0.5">Proponi un film e vota quelli degli altri: si chiude 2 giorni prima.</div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-tv-green-deep/75 group-hover:text-tv-green-deep transition-colors shrink-0">
+                      Il Cineforum <ArrowRight size={12} aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </Link>
+                  <MoviePicks eventId={event.id} className="mt-5" bookingHref="#prenota" />
                 </>
               )}
 

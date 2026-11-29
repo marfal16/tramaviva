@@ -7,13 +7,9 @@ import CoverSearchWidget from "./CoverSearchWidget";
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const WHATSAPP_CINEFORUM = "https://chat.whatsapp.com/IXeTAXUIfdK54NiJEaO7Pt";
 
-const FILM_GENRES = [
-  "Azione", "Avventura", "Animazione", "Commedia", "Commedia romantica",
-  "Drammatico", "Fantasy", "Fantascienza", "Horror", "Thriller",
-  "Giallo / Noir", "Storico", "Biografico / Documentario", "Western",
-  "Musical", "Guerra", "Romantico", "Arte / Surrealismo",
-  "Cult", "Classico", "Cinema del mondo", "Altro",
-];
+import { FILM_GENRES } from "../lib/films";
+import { MoviePicks } from "./MoviePicks";
+export { FILM_GENRES };
 
 const fmtDay = (iso) => {
   if (!iso) return "";
@@ -158,7 +154,7 @@ const SectionHeading = ({ dot, label, title, sub, labelSize = "text-xs" }) => (
 );
 
 // ── Form recensione film (dentro il modal) ───────────────────────────────────
-const FilmReviewForm = ({ film, onReviewAdded }) => {
+export const FilmReviewForm = ({ film, onReviewAdded }) => {
   const [name, setName] = useState("");
   const [content, setContent] = useState("");
   const [rating, setRating] = useState(5);
@@ -1319,6 +1315,39 @@ const WatchedPostersGrid = ({ films, reviewsByFilm, events }) => {
   );
 };
 
+const MONTHLY_VOTE_END = new Date(2027, 0, 1);
+
+// La prossima serata di cineforum (categoria "Cineforum") con proposte e voti dei prenotati, e il link alla cineteca
+const NextCineEvening = ({ events }) => {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const next = (events || []).filter((e) => e.category === "Cineforum" && new Date(e.date) >= today)
+    .sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  return (
+    <section className="pb-14 md:pb-20 px-6 md:px-10">
+      <div className="mx-auto max-w-5xl">
+        <SectionHeading dot="bg-tv-sky" label="Prossima serata" title={next ? "Proponi e vota il film della serata" : "Si vota per serata"}
+          sub={next ? undefined : "Da gennaio il film si sceglie per ogni serata: chi si prenota propone un film e vota quelli degli altri."} />
+        {next && (
+          <Link to={`/eventi/${next.slug || next.id}`} className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-tv-sky/20 px-5 py-4 hover:bg-tv-sky/30">
+            <span className="font-display font-black text-xl text-tv-green-deep">{next.title.trim()}</span>
+            <span className="text-sm text-tv-green-deep/75 first-letter:uppercase">{new Date(next.date).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}{next.time ? ` · ${next.time}` : ""}</span>
+            <span className="ml-auto inline-flex items-center gap-1 text-sm font-bold text-tv-green-deep">Prenotati <ArrowRight size={14} aria-hidden="true" /></span>
+          </Link>
+        )}
+        {next && <MoviePicks eventId={next.id} bookingHref={`/eventi/${next.slug || next.id}#prenota`} />}
+        <Link to="/cineforum/cineteca" className="mt-5 group flex items-center gap-4 rounded-[2rem] bg-tv-green-deep text-tv-cream p-6 hover:bg-tv-green-deep/95">
+          <span className="w-12 h-12 rounded-2xl bg-tv-sky flex items-center justify-center shrink-0" aria-hidden="true"><Film size={22} className="text-tv-green-deep" /></span>
+          <span className="flex-1">
+            <span className="block font-display font-black text-xl">La cineteca</span>
+            <span className="block text-sm text-tv-cream/80">Tutti i film visti al cineforum e quelli proposti dai soci, per genere.</span>
+          </span>
+          <ArrowRight size={18} aria-hidden="true" className="text-tv-sky group-hover:translate-x-1 transition-transform" />
+        </Link>
+      </div>
+    </section>
+  );
+};
+
 export const Cineforum = () => {
   const [films, setFilms] = useState([]);
   const [events, setEvents] = useState([]);
@@ -1402,8 +1431,8 @@ export const Cineforum = () => {
                         <p className="flex-1 text-sm text-tv-green-deep/80 leading-relaxed">
                           Al momento non c'è una proiezione in corso. Proponi un titolo o vota quelli degli altri: i più votati diventano la prossima visione.
                         </p>
-                        <a href="#proposte" className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green-deep/85 transition-colors">
-                          Vota i film del mese <ArrowRight size={14} aria-hidden="true" />
+                        <a href={new Date() < MONTHLY_VOTE_END ? "#proposte" : "#film-serata"} className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green-deep/85 transition-colors">
+                          {new Date() < MONTHLY_VOTE_END ? "Vota i film del mese" : "Vota il film della serata"} <ArrowRight size={14} aria-hidden="true" />
                         </a>
                       </div>
                     </>
@@ -1420,8 +1449,11 @@ export const Cineforum = () => {
             </section>
           )}
 
-          {/* Proposte del mese */}
-          <FilmProposalsSection />
+          {/* Prossima serata: il film lo scelgono i prenotati */}
+          <NextCineEvening events={events} />
+
+          {/* Proposte del mese: il voto mensile finisce con dicembre 2026, poi si vota per serata */}
+          {new Date() < MONTHLY_VOTE_END ? <FilmProposalsSection /> : null}
 
           {/* Archivio */}
           {conclusi.length > 0 && (

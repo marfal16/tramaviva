@@ -351,11 +351,11 @@ class EmailService:
         </html>"""
 
     def _get_event_confirmation_template(self, name: str, event_title: str, event_date: str, event_time: str, event_location: str, gcal_url: str | None = None, cancel_url: str | None = None, serata_url: str | None = None) -> str:
-        # Serate de La Trama è Tratta: link personale per dire che giochi porti o cerchi, senza bisogno di un account
+        # Serate giochi e cineforum: link personale per proporre e votare, senza bisogno di un account
         serata_block = f"""
                     <div style="margin:24px 0 0;padding:16px 18px;background:#fff4e5;border-radius:12px;border:1px solid #f9c98a;text-align:center;">
-                        <p style="margin:0 0 4px;font-size:14px;font-weight:700;color:#2D3A18;">🎲 La tua serata</p>
-                        <p style="margin:0 0 10px;font-size:13px;color:#4a5568;">Dicci che gioco porti, chiedi un gioco agli altri o metti mi piace ai giochi in arrivo.</p>
+                        <p style="margin:0 0 4px;font-size:14px;font-weight:700;color:#2D3A18;">🎟️ La tua serata</p>
+                        <p style="margin:0 0 10px;font-size:13px;color:#4a5568;">Costruiscila con gli altri partecipanti: proponi, chiedi e metti mi piace (ai giochi da portare o al film da vedere).</p>
                         <a href="{serata_url}" style="display:inline-block;background:#F99C2C;color:#2D3A18;padding:9px 22px;border-radius:99px;text-decoration:none;font-weight:700;font-size:13px;">Apri la tua serata</a>
                     </div>""" if serata_url else ""
         gcal_button = """

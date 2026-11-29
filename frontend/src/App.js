@@ -60,6 +60,8 @@ const ProgettoDettaglio = named(() => import("./components/Progetti"), "Progetto
 const LaTramaETratta = named(() => import("./components/LaTramaETratta"), "LaTramaETratta");
 const Ludoteca = named(() => import("./components/Ludoteca"), "Ludoteca");
 const GiocoDettaglio = named(() => import("./components/GiocoDettaglio"), "GiocoDettaglio");
+const Cineteca = named(() => import("./components/Cineteca"), "Cineteca");
+const FilmScheda = named(() => import("./components/Cineteca"), "FilmScheda");
 const LoginPage = named(() => import("./components/Auth"), "LoginPage");
 const RegisterPage = named(() => import("./components/Auth"), "RegisterPage");
 const ForgotPasswordPage = named(() => import("./components/Auth"), "ForgotPasswordPage");
@@ -258,6 +260,7 @@ const ROUTE_TITLES = {
   "/iscrizione": "Diventa socio",
   "/club-del-libro": "Club del Libro",
   "/cineforum": "Cineforum",
+  "/cineforum/cineteca": "Cineteca · Cineforum",
   "/la-trama-e-tratta": "La Trama è Tratta",
   "/la-trama-e-tratta/ludoteca": "Ludoteca · La Trama è Tratta",
   "/area-soci": "Area soci",
@@ -357,6 +360,8 @@ function App() {
           <Route path="/club-del-libro" element={<ClubDelLibroPageWrapper />} />
           <Route path="/club-del-libro/:bookId" element={<LibroDettaglioPageWrapper />} />
           <Route path="/cineforum" element={<CineforumPageWrapper />} />
+          <Route path="/cineforum/cineteca" element={<Cineteca />} />
+          <Route path="/cineforum/film/:slug" element={<FilmScheda />} />
           <Route path="/la-trama-e-tratta" element={<LaTramaETratta />} />
           <Route path="/la-trama-e-tratta/ludoteca" element={<Ludoteca />} />
           <Route path="/la-trama-e-tratta/giochi/:slug" element={<GiocoDettaglio />} />

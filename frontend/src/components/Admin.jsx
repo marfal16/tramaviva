@@ -8,6 +8,7 @@ import CoverSearchWidget from "./CoverSearchWidget";
 import PrivacyManager from "./AdminPrivacy";
 import ProjectsManager from "./AdminProjects";
 import BoardGamesManager from "./AdminBoardGames";
+import CineEveningsManager from "./AdminCine";
 import EventGalleryEditor from "./AdminEventGallery";
 import EventImageFraming from "./EventImageFraming";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
@@ -140,7 +141,7 @@ const NAV = [
   { key: "privacy", label: "Privacy e dati", icon: ShieldCheck },
 ];
 
-const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT", "Giochi"];
+const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT", "Giochi", "Cineforum"];
 
 const fmtItDate = (v) => {
   if (!v) return "";
@@ -3997,6 +3998,8 @@ const Dashboard = ({ token, onLogout }) => {
               onReload={loadAll}
             />
           ) : tab === "cineforum" ? (
+            <>
+            <CineEveningsManager token={token} />
             <CineforumManager
               films={data.films || []}
               events={data.events || []}
@@ -4005,6 +4008,7 @@ const Dashboard = ({ token, onLogout }) => {
               token={token}
               onReload={loadAll}
             />
+            </>
           ) : tab === "missions" ? (
             <MissionsManager
               missions={data.missions || []}
