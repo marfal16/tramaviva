@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { Upload, Image as ImageIcon, RefreshCw, Search, ExternalLink } from "lucide-react";
+import { Upload, Image as ImageIcon, RefreshCw, Search, ExternalLink, Trash2, Star, BadgeCheck } from "lucide-react";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -14,6 +14,55 @@ const Stat = ({ label, value, tone = "" }) => (
     <div className={`mt-1 font-display font-black text-2xl text-tv-green-deep ${tone}`}>{value}</div>
   </div>
 );
+
+// Recensioni dei giochi: le ultime pubblicate, con la possibilità di toglierle
+const ReviewsManager = ({ token }) => {
+  const headers = { Authorization: `Bearer ${token}` };
+  const [reviews, setReviews] = useState(null);
+  const load = useCallback(() => {
+    axios.get(`${API}/admin/game-reviews`, { headers }).then((r) => setReviews(r.data)).catch(() => setReviews([]));
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [load]);
+  const remove = async (r) => {
+    if (!window.confirm(`Togliere la recensione di ${r.author_name} a ${r.game_title}?`)) return;
+    try {
+      await axios.delete(`${API}/admin/game-reviews/${r.id}`, { headers });
+      toast.success("Recensione tolta.");
+      load();
+    } catch { toast.error("Non sono riuscito a toglierla."); }
+  };
+  return (
+    <div>
+      <h3 className="font-display font-black text-xl text-tv-green-deep">Recensioni dei giochi</h3>
+      <p className="mt-1 text-sm text-tv-green-deep/70">Si pubblicano subito. Qui le vedi tutte e puoi togliere quelle fuori luogo.</p>
+      {reviews === null ? (
+        <p className="mt-3 text-sm text-tv-green-deep/60">Caricamento…</p>
+      ) : reviews.length === 0 ? (
+        <p className="mt-3 text-sm text-tv-green-deep/60">Ancora nessuna recensione.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-tv-green-deep/10 rounded-2xl bg-white border border-tv-green-deep/10 overflow-hidden">
+          {reviews.map((r) => (
+            <li key={r.id} className="p-4 flex gap-3">
+              <div className="flex-1 min-w-0 text-sm">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <a href={`/la-trama-e-tratta/giochi/${r.game_slug}`} target="_blank" rel="noopener noreferrer" className="font-bold text-tv-green-deep hover:underline">{r.game_title}</a>
+                  <span className="inline-flex items-center gap-0.5 text-tv-orange"><Star size={12} className="fill-current" aria-hidden="true" />{r.rating}</span>
+                  <span className="text-tv-green-deep/70">{r.author_name}{r.user_id ? " · con account" : ""}</span>
+                  {r.verified && <span className="inline-flex items-center gap-1 text-[11px] font-bold text-tv-green-deep"><BadgeCheck size={12} aria-hidden="true" />{r.verified === "socio" ? "socio" : "ha giocato"}</span>}
+                  <span className="text-xs text-tv-green-deep/50">{fmt(r.created_at)}</span>
+                </div>
+                {r.text && <p className="mt-1 text-tv-green-deep/80 whitespace-pre-line line-clamp-4">{r.text}</p>}
+              </div>
+              <button type="button" onClick={() => remove(r)} aria-label={`Togli la recensione di ${r.author_name}`} className="self-start p-2 rounded-full text-tv-green-deep/50 hover:text-tv-bordeaux hover:bg-tv-bordeaux/10">
+                <Trash2 size={16} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+};
 
 // Catalogo dei giochi da tavolo de La Trama è Tratta: si importa il file esportato da TramaRoll, poi si
 // ricopiano le copertine su Cloudinary (a gruppi, perché ogni richiesta al server ha poco tempo a disposizione).
@@ -178,6 +227,8 @@ export const BoardGamesManager = ({ token }) => {
           </ul>
         )}
       </div>
+
+      <ReviewsManager token={token} />
     </div>
   );
 };

@@ -70,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 # ========== PRIVACY, CONSENSI E ANTI-BOT ==========
 # Versione dell'informativa privacy mostrata agli utenti (tenere allineata a frontend/src/lib/legal.js)
-PRIVACY_POLICY_VERSION = "2026-11-29.1"
+PRIVACY_POLICY_VERSION = "2026-11-29.3"
 RECAPTCHA_MIN_SCORE = 0.5
 
 
@@ -1799,7 +1799,6 @@ async def get_project_photos(slug: str, limit: int = 60):
 # Nelle serate della categoria "Giochi" i soci dicono quali giochi portano.
 GAMES_CATEGORY = "Giochi"
 GAME_COMPLEXITY = {"low", "medium", "high"}
-MAX_PLEDGES_PER_USER = 5
 
 
 def _search_text(*parts) -> str:
@@ -1826,6 +1825,9 @@ class BoardGameIn(BaseModel):
     cover_credit: Optional[str] = Field(default=None, max_length=1000)
     popularity: int = Field(default=0, ge=0)
     tramaroll_url: Optional[str] = Field(default=None, max_length=600)
+    categories: List[str] = Field(default_factory=list, max_length=20)
+    tags: List[str] = Field(default_factory=list, max_length=20)
+    awards: List[str] = Field(default_factory=list, max_length=10)
 
     @field_validator("cover_url", "tramaroll_url")
     @classmethod
@@ -1837,20 +1839,32 @@ class BoardGameIn(BaseModel):
     def _check_complexity(cls, v):
         return v if v in GAME_COMPLEXITY else None
 
-    @field_validator("alt_titles", "designers")
+    @field_validator("categories")
+    @classmethod
+    def _category_slugs(cls, v):
+        return [c for c in v if isinstance(c, str) and re.fullmatch(r"[a-z0-9-]{1,40}", c)]
+
+    @field_validator("alt_titles", "designers", "tags", "awards")
     @classmethod
     def _short_strings(cls, v):
         return [s.strip()[:200] for s in v if isinstance(s, str) and s.strip()]
 
 
+class BoardGameCategoryIn(BaseModel):
+    slug: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
+    title: str = Field(min_length=1, max_length=80)
+
+
 class BoardGameImport(BaseModel):
     source: Optional[str] = Field(default=None, max_length=40)
+    categories: List[BoardGameCategoryIn] = Field(default_factory=list, max_length=30)
     games: List[BoardGameIn] = Field(max_length=10000)
 
 
 # Campi pubblici di un gioco: quelli che servono a riconoscerlo e a scegliere
 _GAME_PUBLIC = {"_id": 0, "slug": 1, "title": 1, "year": 1, "players_min": 1, "players_max": 1, "playtime_min": 1,
-                "playtime_max": 1, "age_min": 1, "complexity": 1, "cover_cdn": 1, "cover_credit": 1, "tramaroll_url": 1}
+                "playtime_max": 1, "age_min": 1, "complexity": 1, "cover_cdn": 1, "cover_credit": 1, "tramaroll_url": 1,
+                "categories": 1}
 
 
 @api_router.post("/admin/boardgames/import", dependencies=[Depends(require_admin)])
@@ -1877,6 +1891,9 @@ async def admin_import_boardgames(body: BoardGameImport):
         ops.append(UpdateOne({"slug": g.slug}, update, upsert=True))
     for i in range(0, len(ops), 500):
         await db.boardgames.bulk_write(ops[i:i + 500], ordered=False)
+    if body.categories:
+        await db.app_meta.update_one({"_id": "boardgame_categories"},
+                                     {"$set": {"items": [c.model_dump() for c in body.categories], "at": now}}, upsert=True)
     await db.boardgames.create_index("slug", unique=True)
     status = await admin_boardgames_status()
     return {"received": len(body.games), "added": added, "updated": len(body.games) - added, **status}
@@ -1961,9 +1978,24 @@ def _optional_user_id(authorization: Optional[str]) -> Optional[str]:
         return None
 
 
+# Alla serata partecipa chi è prenotato (anche in attesa di conferma o in lista d'attesa). Lo si riconosce in due modi:
+# - con il codice personale della prenotazione (lo stesso del link per disdire), che il sito ricorda dopo la
+#   prenotazione e che arriva nella mail di conferma con il link "La tua serata": così non serve un account;
+# - con l'accesso all'area soci, se l'email dell'account è quella della prenotazione (o di un accompagnatore).
+MAX_PLEDGES_PER_KIND = 5
+
+
 class GamePledgeIn(BaseModel):
     game_slug: Optional[str] = Field(default=None, max_length=200)
     free_name: Optional[str] = Field(default=None, max_length=80)
+    kind: str = Field(default="bring", pattern=r"^(bring|request)$")
+
+
+def _serata_url(event: dict, signup: dict) -> Optional[str]:
+    """Link "La tua serata" (solo serate giochi): apre l'evento riconoscendo la prenotazione, senza account."""
+    if event.get("category") != GAMES_CATEGORY or not signup.get("cancel_token"):
+        return None
+    return f"https://www.tramavivaaps.com/eventi/{event.get('slug') or event.get('id')}?prenotazione={signup['cancel_token']}"
 
 
 async def _games_event(event_id: str) -> dict:
@@ -1974,43 +2006,89 @@ async def _games_event(event_id: str) -> dict:
     return ev
 
 
-@api_router.get("/events/{event_id}/games")
-async def list_event_games(event_id: str, authorization: Optional[str] = Header(default=None)):
-    """Giochi che i soci porteranno alla serata. Chi li porta lo vedono solo i soci che hanno fatto l'accesso."""
-    ev = await _games_event(event_id)
-    me = _optional_user_id(authorization)
-    is_member = bool(me and await db.users.find_one({"id": me}, {"_id": 0, "id": 1}))
-    return await _pledges_view(ev, me if is_member else None)
-
-
-async def _pledges_view(ev: dict, me: Optional[str]) -> dict:
-    """`me` è l'id del socio che guarda (None per il pubblico)."""
-    is_member = me is not None
-    pledges = await db.game_pledges.find({"event_id": ev["id"]}, {"_id": 0}).sort("created_at", 1).to_list(300)
-    slugs = [p["game_slug"] for p in pledges if p.get("game_slug")]
-    games = {g["slug"]: g for g in await db.boardgames.find({"slug": {"$in": slugs}}, _GAME_PUBLIC).to_list(300)}
-    out = []
-    for p in pledges:
-        out.append({
-            "id": p["id"],
-            "game": games.get(p.get("game_slug")) if p.get("game_slug") else None,
-            "free_name": p.get("free_name"),
-            "by": p.get("user_first_name") if is_member else None,
-            "mine": bool(me and p.get("user_id") == me),
-        })
-    return {"pledges": out, "can_pledge": not _is_past_date(ev.get("date"))}
-
-
 def _is_past_date(date_str: Optional[str]) -> bool:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return bool(date_str) and str(date_str)[:10] < today
 
 
-@api_router.post("/events/{event_id}/games")
-async def add_event_game(event_id: str, body: GamePledgeIn, user: dict = Depends(require_socio)):
+def _first_name(name: Optional[str]) -> str:
+    return (name or "").strip().split(" ")[0][:40] or "Un partecipante"
+
+
+async def _games_participant(ev: dict, authorization: Optional[str], booking_token: Optional[str]) -> Optional[dict]:
+    """Chi sta guardando, se è prenotato alla serata: {"key", "name"}; altrimenti None."""
+    token = (booking_token or "").strip()
+    if token:
+        s = await db.event_signups.find_one({"cancel_token": token, "event_id": ev["id"]}, {"_id": 0, "id": 1, "name": 1})
+        if s:
+            return {"key": f"s:{s['id']}", "name": _first_name(s.get("name"))}
+    user_id = _optional_user_id(authorization)
+    if user_id:
+        user = await db.users.find_one({"id": user_id}, {"_id": 0, "id": 1, "name": 1, "email": 1})
+        if user and user.get("email"):
+            email_re = re.compile(f"^{re.escape(user['email'])}$", re.IGNORECASE)
+            booked = await db.event_signups.find_one(
+                {"event_id": ev["id"], "$or": [{"email": email_re}, {"ospiti.email": email_re}]}, {"_id": 0, "id": 1})
+            if booked:
+                return {"key": f"u:{user['id']}", "name": _first_name(user.get("name"))}
+    return None
+
+
+def _pledge_owner(p: dict) -> str:
+    return p.get("owner") or (f"u:{p['user_id']}" if p.get("user_id") else "")
+
+
+async def _pledges_view(ev: dict, me: Optional[dict]) -> dict:
+    """Vista della serata. Chi porta o chiede cosa lo vedono solo i partecipanti; gli altri leggono "un partecipante"."""
+    pledges = await db.game_pledges.find({"event_id": ev["id"]}, {"_id": 0}).sort("created_at", 1).to_list(400)
+    slugs = [p["game_slug"] for p in pledges if p.get("game_slug")]
+    games = {g["slug"]: g for g in await db.boardgames.find({"slug": {"$in": slugs}}, _GAME_PUBLIC).to_list(400)}
+    key = me["key"] if me else None
+    out = []
+    for p in pledges:
+        likes = p.get("likes") or []
+        out.append({
+            "id": p["id"],
+            "kind": p.get("kind") or "bring",
+            "game": games.get(p.get("game_slug")) if p.get("game_slug") else None,
+            "category": _primary_category((games.get(p.get("game_slug")) or {}).get("categories")) if p.get("game_slug") else None,
+            "free_name": p.get("free_name"),
+            "by": (p.get("owner_name") or p.get("user_first_name")) if me else None,
+            "requested_by": p.get("requested_by_name") if me else None,
+            "mine": bool(key and _pledge_owner(p) == key),
+            "likes": len(likes),
+            "liked": bool(key and key in likes),
+        })
+    return {
+        "pledges": out,
+        "categories": await _game_categories(),
+        "can_pledge": not _is_past_date(ev.get("date")),
+        "me": {"participant": True, "name": me["name"]} if me else {"participant": False},
+    }
+
+
+async def _require_games_participant(event_id: str, authorization: Optional[str], booking_token: Optional[str]):
     ev = await _games_event(event_id)
     if _is_past_date(ev.get("date")):
         raise HTTPException(status_code=400, detail="La serata è già passata.")
+    me = await _games_participant(ev, authorization, booking_token)
+    if not me:
+        raise HTTPException(status_code=403, detail="Per partecipare devi essere prenotato a questa serata.")
+    return ev, me
+
+
+@api_router.get("/events/{event_id}/games")
+async def list_event_games(event_id: str, authorization: Optional[str] = Header(default=None),
+                           x_booking_token: Optional[str] = Header(default=None)):
+    ev = await _games_event(event_id)
+    return await _pledges_view(ev, await _games_participant(ev, authorization, x_booking_token))
+
+
+@api_router.post("/events/{event_id}/games")
+async def add_event_game(event_id: str, body: GamePledgeIn, authorization: Optional[str] = Header(default=None),
+                         x_booking_token: Optional[str] = Header(default=None)):
+    """Porto io (kind=bring) oppure Cerco qualcuno che lo porti (kind=request)."""
+    ev, me = await _require_games_participant(event_id, authorization, x_booking_token)
     free_name = re.sub(r"\s+", " ", (body.free_name or "")).strip() or None
     if not body.game_slug and not free_name:
         raise HTTPException(status_code=400, detail="Scegli un gioco o scrivine il nome.")
@@ -2018,30 +2096,309 @@ async def add_event_game(event_id: str, body: GamePledgeIn, user: dict = Depends
         if not await db.boardgames.find_one({"slug": body.game_slug}, {"_id": 0, "slug": 1}):
             raise HTTPException(status_code=404, detail="Gioco non trovato nel catalogo.")
         free_name = None
-    mine = await db.game_pledges.find(
-        {"event_id": ev["id"], "user_id": user["id"]}, {"_id": 0, "game_slug": 1, "free_name": 1}).to_list(50)
-    if len(mine) >= MAX_PLEDGES_PER_USER:
-        raise HTTPException(status_code=400, detail=f"Puoi indicare al massimo {MAX_PLEDGES_PER_USER} giochi per serata.")
-    same = (lambda p: p.get("game_slug") == body.game_slug) if body.game_slug else \
+    existing = await db.game_pledges.find({"event_id": ev["id"]}, {"_id": 0}).to_list(400)
+    same_game = (lambda p: p.get("game_slug") == body.game_slug) if body.game_slug else \
         (lambda p: (p.get("free_name") or "").lower() == free_name.lower())
-    if any(same(p) for p in mine):
-        raise HTTPException(status_code=400, detail="Hai già indicato questo gioco.")
-    first_name = (user.get("name") or "").strip().split(" ")[0][:40] or "Un socio"
+    mine = [p for p in existing if _pledge_owner(p) == me["key"] and (p.get("kind") or "bring") == body.kind]
+    if len(mine) >= MAX_PLEDGES_PER_KIND:
+        raise HTTPException(status_code=400, detail=f"Puoi indicare al massimo {MAX_PLEDGES_PER_KIND} giochi.")
+    if any(same_game(p) for p in mine):
+        raise HTTPException(status_code=400, detail="L'hai già indicato.")
+    if body.kind == "request":
+        if any(same_game(p) and (p.get("kind") or "bring") == "bring" for p in existing):
+            raise HTTPException(status_code=400, detail="Qualcuno lo porta già: mettigli un mi piace!")
+        if any(same_game(p) and p.get("kind") == "request" for p in existing):
+            raise HTTPException(status_code=400, detail="L'ha già chiesto qualcun altro: aggiungi il tuo mi piace.")
     await db.game_pledges.insert_one({
-        "id": str(uuid.uuid4()), "event_id": ev["id"], "user_id": user["id"], "user_first_name": first_name,
+        "id": str(uuid.uuid4()), "event_id": ev["id"], "kind": body.kind,
+        "owner": me["key"], "owner_name": me["name"], "likes": [],
         "game_slug": body.game_slug or None, "free_name": free_name,
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
-    return await _pledges_view(ev, user["id"])
+    return await _pledges_view(ev, me)
+
+
+@api_router.post("/events/{event_id}/games/{pledge_id}/like")
+async def toggle_event_game_like(event_id: str, pledge_id: str, authorization: Optional[str] = Header(default=None),
+                                 x_booking_token: Optional[str] = Header(default=None)):
+    """Mi piace (o lo toglie) a un gioco portato o richiesto da un altro partecipante."""
+    ev, me = await _require_games_participant(event_id, authorization, x_booking_token)
+    p = await db.game_pledges.find_one({"id": pledge_id, "event_id": ev["id"]}, {"_id": 0})
+    if not p:
+        raise HTTPException(status_code=404, detail="Gioco non trovato.")
+    if _pledge_owner(p) == me["key"]:
+        raise HTTPException(status_code=400, detail="È un tuo gioco.")
+    op = "$pull" if me["key"] in (p.get("likes") or []) else "$addToSet"
+    await db.game_pledges.update_one({"id": pledge_id}, {op: {"likes": me["key"]}})
+    return await _pledges_view(ev, me)
+
+
+@api_router.post("/events/{event_id}/games/{pledge_id}/bring")
+async def bring_requested_game(event_id: str, pledge_id: str, authorization: Optional[str] = Header(default=None),
+                               x_booking_token: Optional[str] = Header(default=None)):
+    """"Lo porto io" su una richiesta: diventa un gioco portato, con i mi piace che aveva già."""
+    ev, me = await _require_games_participant(event_id, authorization, x_booking_token)
+    p = await db.game_pledges.find_one({"id": pledge_id, "event_id": ev["id"], "kind": "request"}, {"_id": 0})
+    if not p:
+        raise HTTPException(status_code=404, detail="Richiesta non trovata: forse qualcuno l'ha già presa.")
+    mine = await db.game_pledges.count_documents({"event_id": ev["id"], "owner": me["key"], "kind": {"$ne": "request"}})
+    if mine >= MAX_PLEDGES_PER_KIND:
+        raise HTTPException(status_code=400, detail=f"Porti già {MAX_PLEDGES_PER_KIND} giochi.")
+    likes = [k for k in (p.get("likes") or []) if k != me["key"]]
+    if _pledge_owner(p) != me["key"]:
+        likes = list(dict.fromkeys(likes + [_pledge_owner(p)]))  # chi l'aveva chiesto lo vuole: conta come mi piace
+    res = await db.game_pledges.update_one(
+        {"id": pledge_id, "kind": "request"},
+        {"$set": {"kind": "bring", "owner": me["key"], "owner_name": me["name"], "likes": likes,
+                  "requested_by_name": p.get("owner_name") if _pledge_owner(p) != me["key"] else None}},
+    )
+    if res.modified_count == 0:
+        raise HTTPException(status_code=409, detail="Qualcuno l'ha appena preso.")
+    return await _pledges_view(ev, me)
 
 
 @api_router.delete("/events/{event_id}/games/{pledge_id}")
-async def remove_event_game(event_id: str, pledge_id: str, user: dict = Depends(require_socio)):
-    ev = await _games_event(event_id)
-    res = await db.game_pledges.delete_one({"id": pledge_id, "event_id": ev["id"], "user_id": user["id"]})
-    if res.deleted_count == 0:
+async def remove_event_game(event_id: str, pledge_id: str, authorization: Optional[str] = Header(default=None),
+                            x_booking_token: Optional[str] = Header(default=None)):
+    ev, me = await _require_games_participant(event_id, authorization, x_booking_token)
+    p = await db.game_pledges.find_one({"id": pledge_id, "event_id": ev["id"]}, {"_id": 0})
+    if not p or _pledge_owner(p) != me["key"]:
         raise HTTPException(status_code=404, detail="Gioco non trovato tra i tuoi.")
-    return await _pledges_view(ev, user["id"])
+    await db.game_pledges.delete_one({"id": pledge_id})
+    return await _pledges_view(ev, me)
+
+
+# ----- Ludoteca: il catalogo dei giochi per categoria, la scheda di ogni gioco e le recensioni -----
+# Le categorie arrivano da TramaRoll (stesse file della pagina /giochi-da-tavolo). Per raggruppare i giochi di una
+# serata si usa la prima categoria "di genere" del gioco; quelle per durata, numero di giocatori o premi vengono dopo.
+DEFAULT_GAME_CATEGORIES = [
+    {"slug": "premiati", "title": "Premiati allo Spiel des Jahres"}, {"slug": "cooperativi", "title": "Cooperativi"},
+    {"slug": "party", "title": "Party game"}, {"slug": "gestionali", "title": "Gestionali"},
+    {"slug": "in-due", "title": "Per due giocatori"}, {"slug": "veloci", "title": "Veloci, fino a 30 minuti"},
+    {"slug": "carte", "title": "Giochi di carte"}, {"slug": "astratti", "title": "Astratti"},
+    {"slug": "classici", "title": "Classici di famiglia"},
+]
+PRIMARY_CATEGORY_ORDER = ["cooperativi", "party", "gestionali", "carte", "astratti", "classici", "veloci", "in-due", "premiati"]
+MAX_REVIEW_LEN = 2000
+
+
+async def _game_categories() -> list:
+    doc = await db.app_meta.find_one({"_id": "boardgame_categories"}, {"_id": 0, "items": 1})
+    return (doc or {}).get("items") or DEFAULT_GAME_CATEGORIES
+
+
+def _primary_category(cats: Optional[list]) -> Optional[str]:
+    for slug in PRIMARY_CATEGORY_ORDER:
+        if slug in (cats or []):
+            return slug
+    return (cats or [None])[0]
+
+
+async def _ratings_for(slugs: list) -> dict:
+    """Media e numero delle recensioni per ogni gioco."""
+    if not slugs:
+        return {}
+    rows = await db.game_reviews.aggregate([
+        {"$match": {"game_slug": {"$in": slugs}}},
+        {"$group": {"_id": "$game_slug", "avg": {"$avg": "$rating"}, "count": {"$sum": 1}}},
+    ]).to_list(len(slugs) + 1)
+    return {r["_id"]: {"avg": round(r["avg"], 1), "count": r["count"]} for r in rows}
+
+
+async def _with_ratings(games: list) -> list:
+    ratings = await _ratings_for([g["slug"] for g in games])
+    for g in games:
+        g["rating"] = ratings.get(g["slug"])
+    return games
+
+
+def _catalog_query(category: Optional[str], players: Optional[int], time: Optional[str], q: Optional[str]) -> dict:
+    query: dict = {}
+    if category:
+        query["categories"] = category
+    if players:
+        query["$and"] = [{"$or": [{"players_min": None}, {"players_min": {"$lte": players}}]},
+                         {"$or": [{"players_max": None}, {"players_max": {"$gte": players}}]},
+                         {"$or": [{"players_min": {"$ne": None}}, {"players_max": {"$ne": None}}]}]
+    if time == "short":
+        query["playtime_min"] = {"$lte": 30}
+    elif time == "medium":
+        query["playtime_min"] = {"$gt": 30, "$lte": 60}
+    elif time == "long":
+        query["playtime_min"] = {"$gt": 60}
+    needle = _search_text(q or "")[:60]
+    if len(needle) >= 2:
+        query["search_text"] = {"$regex": re.escape(needle)}
+    return query
+
+
+@api_router.get("/boardgames")
+async def list_boardgames(category: Optional[str] = None, players: Optional[int] = None, time: Optional[str] = None,
+                          q: Optional[str] = None, limit: int = 48, offset: int = 0):
+    """Catalogo filtrabile: categoria, numero di giocatori, durata (short/medium/long), testo."""
+    limit = max(1, min(limit, 96))
+    offset = max(0, offset)
+    query = _catalog_query(category, players if players and 1 <= players <= 20 else None, time, q)
+    total = await db.boardgames.count_documents(query)
+    games = await db.boardgames.find(query, _GAME_PUBLIC).sort([("popularity", -1), ("title", 1)]).skip(offset).limit(limit).to_list(limit)
+    return {"total": total, "games": await _with_ratings(games)}
+
+
+@api_router.get("/boardgames/rows")
+async def boardgame_rows(per_row: int = 12):
+    """Le file della ludoteca: per ogni categoria i giochi più conosciuti e quanti sono in tutto."""
+    per_row = max(4, min(per_row, 24))
+    rows = []
+    for c in await _game_categories():
+        total = await db.boardgames.count_documents({"categories": c["slug"]})
+        if not total:
+            continue
+        games = await db.boardgames.find({"categories": c["slug"]}, _GAME_PUBLIC).sort("popularity", -1).limit(per_row).to_list(per_row)
+        rows.append({**c, "total": total, "games": await _with_ratings(games)})
+    reviewed = await db.game_reviews.aggregate([
+        {"$group": {"_id": "$game_slug", "last": {"$max": "$created_at"}}}, {"$sort": {"last": -1}}, {"$limit": per_row},
+    ]).to_list(per_row)
+    if reviewed:
+        slugs = [r["_id"] for r in reviewed]
+        found = {g["slug"]: g for g in await db.boardgames.find({"slug": {"$in": slugs}}, _GAME_PUBLIC).to_list(per_row)}
+        games = [found[s] for s in slugs if s in found]
+        rows.insert(0, {"slug": "recensiti", "title": "Recensiti di recente", "total": len(games), "games": await _with_ratings(games)})
+    return {"rows": rows, "total": await db.boardgames.count_documents({}), "categories": await _game_categories()}
+
+
+async def _review_identity(authorization: Optional[str], booking_tokens: Optional[str]) -> dict:
+    """Chi scrive: l'account (se ha fatto l'accesso) e le prenotazioni conosciute dal browser."""
+    user = None
+    user_id = _optional_user_id(authorization)
+    if user_id:
+        user = await db.users.find_one({"id": user_id}, {"_id": 0, "id": 1, "name": 1, "email": 1})
+    tokens = [t.strip() for t in (booking_tokens or "").split(",") if t.strip()][:30]
+    return {"user": user, "tokens": tokens}
+
+
+async def _review_verification(game_slug: str, ident: dict) -> Optional[str]:
+    """Recensione verificata: chi è socio tesserato, o chi era prenotato a una serata in cui il gioco è arrivato."""
+    user = ident.get("user")
+    if user and user.get("email"):
+        email_re = re.compile(f"^{re.escape(user['email'])}$", re.IGNORECASE)
+        if await db.members.find_one({"email": email_re}, {"_id": 0, "email": 1}):
+            return "socio"
+    pledged_events = await db.game_pledges.distinct("event_id", {"game_slug": game_slug, "kind": {"$ne": "request"}})
+    if not pledged_events:
+        return None
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    played = await db.events.distinct("id", {"id": {"$in": pledged_events}, "date": {"$lte": today}})
+    if not played:
+        return None
+    or_conditions = []
+    if ident.get("tokens"):
+        or_conditions.append({"cancel_token": {"$in": ident["tokens"]}})
+    if user and user.get("email"):
+        email_re = re.compile(f"^{re.escape(user['email'])}$", re.IGNORECASE)
+        or_conditions += [{"email": email_re}, {"ospiti.email": email_re}]
+    if or_conditions and await db.event_signups.find_one({"event_id": {"$in": played}, "$or": or_conditions}, {"_id": 0, "id": 1}):
+        return "giocato"
+    return None
+
+
+def _review_public(r: dict, me_user_id: Optional[str], my_tokens: list) -> dict:
+    return {
+        "id": r["id"], "rating": r["rating"], "text": r.get("text") or "", "author": r.get("author_name") or "Anonimo",
+        "verified": r.get("verified"), "created_at": r.get("created_at"),
+        "mine": bool((me_user_id and r.get("user_id") == me_user_id) or (r.get("edit_token") and r["edit_token"] in my_tokens)),
+    }
+
+
+@api_router.get("/boardgames/{slug}")
+async def get_boardgame(slug: str, authorization: Optional[str] = Header(default=None),
+                        x_review_tokens: Optional[str] = Header(default=None)):
+    """Scheda del gioco: dati, categorie, recensioni e serate in cui è arrivato."""
+    game = await db.boardgames.find_one({"slug": slug}, {**_GAME_PUBLIC, "designers": 1, "tags": 1, "awards": 1})
+    if not game:
+        raise HTTPException(status_code=404, detail="Gioco non trovato")
+    cats = {c["slug"]: c["title"] for c in await _game_categories()}
+    game["category_titles"] = [cats[c] for c in game.get("categories") or [] if c in cats]
+    me = _optional_user_id(authorization)
+    mine_tokens = [t.strip() for t in (x_review_tokens or "").split(",") if t.strip()][:50]
+    reviews = await db.game_reviews.find({"game_slug": slug}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    game["rating"] = (await _ratings_for([slug])).get(slug)
+    game["reviews"] = [_review_public(r, me, mine_tokens) for r in reviews]
+    event_ids = await db.game_pledges.distinct("event_id", {"game_slug": slug, "kind": {"$ne": "request"}})
+    events = await db.events.find({"id": {"$in": event_ids}, "is_draft": {"$ne": True}},
+                                  {"_id": 0, "id": 1, "slug": 1, "title": 1, "date": 1}).sort("date", -1).to_list(20)
+    game["evenings"] = events
+    return game
+
+
+class GameReviewIn(PrivacyFields):
+    rating: int = Field(ge=1, le=5)
+    text: str = Field(default="", max_length=MAX_REVIEW_LEN)
+    author_name: Optional[str] = Field(default=None, max_length=60)
+
+
+@api_router.post("/boardgames/{slug}/reviews", dependencies=[Depends(verify_recaptcha("game_review"))])
+async def add_boardgame_review(slug: str, body: GameReviewIn, authorization: Optional[str] = Header(default=None),
+                               x_booking_tokens: Optional[str] = Header(default=None)):
+    """Recensione aperta a tutti. Con l'account se ne tiene una per gioco (riscriverla la aggiorna); senza account si
+    indica un nome e si riceve un codice, salvato nel browser, per poterla togliere."""
+    if not await db.boardgames.find_one({"slug": slug}, {"_id": 0, "slug": 1}):
+        raise HTTPException(status_code=404, detail="Gioco non trovato")
+    if not body.privacy_accepted:
+        raise HTTPException(status_code=400, detail="Per pubblicare la recensione devi accettare l'informativa sulla privacy.")
+    _stamp_privacy(body)
+    ident = await _review_identity(authorization, x_booking_tokens)
+    user = ident["user"]
+    name = re.sub(r"\s+", " ", (body.author_name or "")).strip()
+    if user:
+        parts = (user.get("name") or "").strip().split(" ")
+        name = (parts[0] + (f" {parts[1][0]}." if len(parts) > 1 and parts[1] else "")) if parts and parts[0] else "Socio"
+    elif len(name) < 2:
+        raise HTTPException(status_code=400, detail="Scrivi il tuo nome (bastano nome e iniziale del cognome).")
+    text = re.sub(r"\n{3,}", "\n\n", (body.text or "").strip())
+    verified = await _review_verification(slug, ident)
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"game_slug": slug, "rating": body.rating, "text": text, "author_name": name[:60], "verified": verified,
+           "privacy_accepted": True, "privacy_version": body.privacy_version, "updated_at": now}
+    if user:
+        existing = await db.game_reviews.find_one({"game_slug": slug, "user_id": user["id"]}, {"_id": 0, "id": 1})
+        if existing:
+            await db.game_reviews.update_one({"id": existing["id"]}, {"$set": doc})
+            return {"id": existing["id"], "updated": True}
+        doc.update({"id": str(uuid.uuid4()), "user_id": user["id"], "created_at": now})
+        await db.game_reviews.insert_one(dict(doc))
+        return {"id": doc["id"], "updated": False}
+    doc.update({"id": str(uuid.uuid4()), "edit_token": secrets.token_urlsafe(24), "created_at": now})
+    await db.game_reviews.insert_one(dict(doc))
+    return {"id": doc["id"], "updated": False, "edit_token": doc["edit_token"]}
+
+
+@api_router.delete("/boardgames/{slug}/reviews/{review_id}")
+async def delete_boardgame_review(slug: str, review_id: str, authorization: Optional[str] = Header(default=None),
+                                  x_review_token: Optional[str] = Header(default=None)):
+    r = await db.game_reviews.find_one({"id": review_id, "game_slug": slug}, {"_id": 0, "user_id": 1, "edit_token": 1})
+    me = _optional_user_id(authorization)
+    if not r or not ((me and r.get("user_id") == me) or (x_review_token and r.get("edit_token") == x_review_token)):
+        raise HTTPException(status_code=404, detail="Recensione non trovata tra le tue.")
+    await db.game_reviews.delete_one({"id": review_id})
+    return {"ok": True}
+
+
+@api_router.get("/admin/game-reviews", dependencies=[Depends(require_admin)])
+async def admin_list_game_reviews(limit: int = 100):
+    reviews = await db.game_reviews.find({}, {"_id": 0, "edit_token": 0}).sort("created_at", -1).to_list(max(1, min(limit, 500)))
+    titles = {g["slug"]: g["title"] for g in await db.boardgames.find(
+        {"slug": {"$in": list({r["game_slug"] for r in reviews})}}, {"_id": 0, "slug": 1, "title": 1}).to_list(500)}
+    for r in reviews:
+        r["game_title"] = titles.get(r["game_slug"], r["game_slug"])
+    return reviews
+
+
+@api_router.delete("/admin/game-reviews/{review_id}", dependencies=[Depends(require_admin)])
+async def admin_delete_game_review(review_id: str):
+    res = await db.game_reviews.delete_one({"id": review_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Recensione non trovata")
+    return {"ok": True}
 
 
 # ========== CONSERVAZIONE DEI DATI (privacy) ==========
@@ -3493,6 +3850,7 @@ async def confirm_event_signup(signup_id: str):
             event_time=event_time,
             event_location=event_location,
             cancel_url=cancel_url,
+            serata_url=_serata_url(event, signup),
         )
         logger.info(f"Email conferma evento inviata a {to_email}")
     except Exception as e:
@@ -3681,6 +4039,7 @@ async def bulk_confirm_signups(payload: BulkConfirmPayload):
                 event_time=bulk_time,
                 event_location=bulk_location,
                 cancel_url=bulk_cancel_url,
+                serata_url=_serata_url(event, signup),
             )
         except Exception as e:
             logger.warning(f"Email conferma non inviata: {e}")
@@ -3771,6 +4130,7 @@ async def promote_from_waitlist(signup_id: str):
             event_time=event.get("time", ""),
             event_location=event.get("location", ""),
             cancel_url=cancel_url,
+            serata_url=_serata_url(event, signup),
         )
     except Exception as e:
         logger.warning(f"Email promozione lista attesa non inviata: {e}")
@@ -5048,6 +5408,7 @@ _EDGE_CACHE_RULES = [
     (re.compile(r"^/api/(events|projects|books|films)/[^/]+$"), 60),
     (re.compile(r"^/api/projects/[^/]+/photos$"), 300),
     (re.compile(r"^/api/boardgames/search$"), 300),  # cambia solo quando l'admin importa il catalogo
+    (re.compile(r"^/api/boardgames(/rows)?$"), 60),  # catalogo con la media delle recensioni
     (re.compile(r"^/api/events/[^/]+/(image|calendar\.ics)$"), 300),
 ]
 

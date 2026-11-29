@@ -13,6 +13,7 @@ import { PRIVACY_VERSION } from "../lib/legal";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import PlaceLink from "./PlaceLink";
 import { fetchEvents } from "../lib/eventsApi";
+import { rememberBooking } from "../lib/bookings";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -107,13 +108,14 @@ export const Eventi = () => {
     }
     setSubmitting(true);
     try {
-      await axios.post(`${API}/event-signup`, {
+      const res = await axios.post(`${API}/event-signup`, {
         event_id: selected.id,
         event_title: selected.title,
         ...form,
         privacy_accepted: true,
         privacy_version: PRIVACY_VERSION,
       }, { headers: await recaptchaHeaders("event_signup") });
+      rememberBooking(selected.id, res.data?.cancel_token);
       setDoneEvent(selected);
       setForm({ name: user?.name || "", email: user?.email || "", phone: "", message: "" });
       setPrivacy(false);

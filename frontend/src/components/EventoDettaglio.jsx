@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { GamePledges } from "./GamePledges";
+import { rememberBooking } from "../lib/bookings";
 import axios from "axios";
 import { toast } from "sonner";
 import { icsUrl, googleCalendarUrl } from "../utils/calendarUtils";
@@ -180,6 +181,7 @@ export const EventoDettaglio = () => {
         privacy_version: PRIVACY_VERSION,
       }, { headers: await recaptchaHeaders("event_signup") });
       const signupId = res.data.id;
+      rememberBooking(event.id, res.data.cancel_token);
 
       if (form.metodo_pagamento === "elettronico") {
         const amount = event.contributo > 0
@@ -239,7 +241,7 @@ export const EventoDettaglio = () => {
     }
     setSubmittingWaitlist(true);
     try {
-      await axios.post(`${API}/event-signup`, {
+      const resWait = await axios.post(`${API}/event-signup`, {
         event_id: event.id,
         event_title: event.title,
         name: waitlistForm.name,
@@ -250,6 +252,7 @@ export const EventoDettaglio = () => {
         privacy_accepted: true,
         privacy_version: PRIVACY_VERSION,
       }, { headers: await recaptchaHeaders("event_signup") });
+      rememberBooking(event.id, resWait.data?.cancel_token);
       setDoneWaitlist(true);
       toast.success("Iscritto alla lista di attesa!");
     } catch (err) {
@@ -418,7 +421,7 @@ export const EventoDettaglio = () => {
                       Scopri il club <ArrowRight size={12} aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform" />
                     </span>
                   </Link>
-                  <GamePledges eventId={event.id} title="Porto io: i giochi della serata" className="mt-5" />
+                  <GamePledges eventId={event.id} title="Porto io: i giochi della serata" className="mt-5" bookingHref="#prenota" />
                 </>
               )}
 
@@ -460,7 +463,7 @@ export const EventoDettaglio = () => {
             </div>
 
             {/* Sidebar info + form */}
-            <aside className="md:col-span-5 space-y-5">
+            <aside id="prenota" className="md:col-span-5 space-y-5 scroll-mt-28">
               <div className="bg-tv-green-deep text-tv-cream rounded-[2rem] p-7">
                 <div className="text-xs font-bold uppercase tracking-widest opacity-75">Quando</div>
                 <div className="mt-1 font-display font-black text-2xl capitalize">

@@ -1,9 +1,11 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Dices, Plus, Search, Users, Clock, X, Loader2 } from "lucide-react";
+import { Dices, Plus, Search, Users, Clock, X, Loader2, Heart, HandHelping, PackageCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { getBookingToken, onBookingChange, takeBookingFromUrl } from "../lib/bookings";
+import { gamePath } from "./GameBits";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -12,6 +14,7 @@ const gameFacts = (g) =>
   [g.players_min || g.players_max ? `${range(g.players_min, g.players_max)} giocatori` : "", range(g.playtime_min, g.playtime_max, " min")]
     .filter(Boolean)
     .join(" · ");
+const nameOf = (p) => p.game?.title || p.free_name;
 
 const Cover = ({ game, size = "w-10 h-14" }) =>
   game?.cover_cdn ? (
@@ -23,7 +26,7 @@ const Cover = ({ game, size = "w-10 h-14" }) =>
   );
 
 // Ricerca nel catalogo: mentre si scrive compaiono i giochi; se non c'è, si aggiunge il nome a mano.
-const GamePicker = ({ onPick, busy }) => {
+const GamePicker = ({ onPick, busy, label, placeholder }) => {
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
@@ -66,8 +69,8 @@ const GamePicker = ({ onPick, busy }) => {
 
   return (
     <div ref={boxRef} className="relative">
-      <label htmlFor={`${listId}-input`} className="text-sm font-bold text-tv-green-deep">Che gioco porti?</label>
-      <div className="mt-2 relative">
+      <label htmlFor={`${listId}-input`} className="sr-only">{label}</label>
+      <div className="relative">
         <Search size={16} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-tv-green-deep/50" />
         <input
           id={`${listId}-input`}
@@ -81,7 +84,7 @@ const GamePicker = ({ onPick, busy }) => {
           onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(-1); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Scrivi il nome: Catan, Dixit, Uno…"
+          placeholder={placeholder}
           className="w-full pl-11 pr-10 py-3 rounded-full bg-white border border-tv-green-deep/15 text-sm text-tv-green-deep placeholder:text-tv-green-deep/45 focus:outline-none focus:ring-2 focus:ring-tv-orange"
         />
         {busy && <Loader2 size={16} aria-hidden="true" className="absolute right-4 top-1/2 -translate-y-1/2 animate-spin text-tv-green-deep/60" />}
@@ -126,27 +129,68 @@ const GamePicker = ({ onPick, busy }) => {
   );
 };
 
-// "Porto io": i giochi che i soci porteranno a una serata della categoria Giochi
-export const GamePledges = ({ eventId, title = "Giochi in arrivo", className = "" }) => {
+const LikeButton = ({ pledge, canLike, onToggle, busy, request }) => {
+  const label = request ? "Anch'io" : "Mi piace";
+  if (!canLike) {
+    return pledge.likes > 0 ? (
+      <span className="inline-flex items-center gap-1 text-xs font-bold text-tv-green-deep/60" aria-label={`${pledge.likes} ${pledge.likes === 1 ? "mi piace" : "mi piace"}`}>
+        <Heart size={13} aria-hidden="true" /> {pledge.likes}
+      </span>
+    ) : null;
+  }
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={onToggle}
+      aria-pressed={pledge.liked}
+      aria-label={`${pledge.liked ? "Togli" : label}: ${nameOf(pledge)}${pledge.likes ? ` (${pledge.likes})` : ""}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors disabled:opacity-50 ${
+        pledge.liked ? "bg-tv-bordeaux text-tv-cream border-tv-bordeaux" : "bg-white text-tv-green-deep border-tv-green-deep/15 hover:border-tv-bordeaux/40 hover:text-tv-bordeaux"
+      }`}
+    >
+      <Heart size={12} aria-hidden="true" className={pledge.liked ? "fill-current" : ""} />
+      {pledge.likes > 0 ? pledge.likes : label}
+    </button>
+  );
+};
+
+// "Porto io": i giochi della serata. Chi è prenotato porta un gioco, ne chiede uno, mette mi piace;
+// chi non è prenotato vede l'elenco senza nomi.
+export const GamePledges = ({ eventId, title = "Giochi in arrivo", className = "", bookingHref = null }) => {
   const { user, token } = useAuth();
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
-  const auth = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+  const [mode, setMode] = useState("bring");
+  const [bookingToken, setBookingToken] = useState(() => getBookingToken(eventId));
+
+  useEffect(() => {
+    takeBookingFromUrl(eventId);
+    setBookingToken(getBookingToken(eventId));
+    return onBookingChange(() => setBookingToken(getBookingToken(eventId)));
+  }, [eventId]);
+
+  const headers = useCallback(() => ({
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(bookingToken ? { "X-Booking-Token": bookingToken } : {}),
+    },
+  }), [token, bookingToken]);
 
   useEffect(() => {
     let alive = true;
-    axios.get(`${API}/events/${encodeURIComponent(eventId)}/games`, auth)
+    axios.get(`${API}/events/${encodeURIComponent(eventId)}/games`, headers())
       .then((r) => { if (alive) setData(r.data); })
-      .catch(() => { if (alive) setData({ pledges: [], can_pledge: false, error: true }); });
+      .catch(() => { if (alive) setData({ pledges: [], can_pledge: false, me: {}, error: true }); });
     return () => { alive = false; };
-  }, [eventId, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [eventId, headers]);
 
-  const pick = async (body) => {
+  const act = async (fn, okMessage) => {
     setBusy(true);
     try {
-      const r = await axios.post(`${API}/events/${encodeURIComponent(eventId)}/games`, body, auth);
+      const r = await fn();
       setData(r.data);
-      toast.success("Segnato! Grazie, lo diciamo agli altri.");
+      if (okMessage) toast.success(okMessage);
       return true;
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Non siamo riusciti a salvarlo. Riprova.");
@@ -155,87 +199,201 @@ export const GamePledges = ({ eventId, title = "Giochi in arrivo", className = "
       setBusy(false);
     }
   };
-
-  const remove = async (pledge) => {
-    setBusy(true);
-    try {
-      const r = await axios.delete(`${API}/events/${encodeURIComponent(eventId)}/games/${pledge.id}`, auth);
-      setData(r.data);
-    } catch (e) {
-      toast.error(e?.response?.data?.detail || "Non siamo riusciti a toglierlo. Riprova.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const base = `${API}/events/${encodeURIComponent(eventId)}/games`;
+  const pick = (body) => act(
+    () => axios.post(base, { ...body, kind: mode }, headers()),
+    mode === "bring" ? "Segnato! Grazie, lo diciamo agli altri." : "Richiesta pubblicata: vediamo chi ce l'ha!",
+  );
+  const like = (p) => act(() => axios.post(`${base}/${p.id}/like`, null, headers()));
+  const bring = (p) => act(() => axios.post(`${base}/${p.id}/bring`, null, headers()), `Grande! Porti tu ${nameOf(p)}.`);
+  const remove = (p) => act(() => axios.delete(`${base}/${p.id}`, headers()));
 
   if (!data || data.error) return null;
-  const { pledges, can_pledge: canPledge } = data;
+  const { pledges, can_pledge: canPledge, me = {} } = data;
   if (!canPledge && pledges.length === 0) return null;
+  const participant = !!me.participant && canPledge;
+  const brought = pledges.filter((p) => p.kind !== "request").sort((a, b) => b.likes - a.likes);
+  // "In arrivo" diviso per categoria (la prima "di genere" del gioco); i giochi senza categoria in fondo
+  const catTitles = Object.fromEntries((data.categories || []).map((c) => [c.slug, c.title]));
+  const groups = [];
+  brought.forEach((p) => {
+    const key = p.category && catTitles[p.category] ? p.category : "_altri";
+    let g = groups.find((x) => x.key === key);
+    if (!g) { g = { key, title: key === "_altri" ? "Altri giochi" : catTitles[key], items: [] }; groups.push(g); }
+    g.items.push(p);
+  });
+  const order = (data.categories || []).map((c) => c.slug);
+  groups.sort((a, b) => (a.key === "_altri") - (b.key === "_altri") || order.indexOf(a.key) - order.indexOf(b.key));
+  const showGroupTitles = groups.length > 1 || (groups[0] && groups[0].key !== "_altri");
+  const wanted = pledges.filter((p) => p.kind === "request").sort((a, b) => b.likes - a.likes);
   const here = typeof window !== "undefined" ? window.location.pathname : "/la-trama-e-tratta";
 
+  const Facts = ({ p }) => (p.game && gameFacts(p.game) ? (
+    <div className="mt-0.5 flex items-center gap-1 text-xs text-tv-green-deep/65">
+      {p.game.players_min || p.game.players_max ? <Users size={11} aria-hidden="true" /> : <Clock size={11} aria-hidden="true" />}
+      {gameFacts(p.game)}
+    </div>
+  ) : null);
+
+  const Title = ({ p }) => (
+    <div className="text-sm font-bold text-tv-green-deep leading-tight truncate">
+      {p.game ? (
+        <Link to={gamePath(p.game.slug)} className="hover:underline underline-offset-2">{p.game.title}</Link>
+      ) : nameOf(p)}
+    </div>
+  );
+
+  const RemoveButton = ({ p }) => (p.mine && canPledge ? (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => remove(p)}
+      aria-label={`Togli ${nameOf(p)}`}
+      className="p-1.5 rounded-full text-tv-green-deep/60 hover:text-tv-bordeaux hover:bg-tv-bordeaux/10 disabled:opacity-40"
+    >
+      <X size={15} aria-hidden="true" />
+    </button>
+  ) : null);
+
   return (
-    <section className={`rounded-[2rem] bg-white border border-tv-green-deep/10 p-6 md:p-7 ${className}`} aria-label="Giochi che portano i soci" data-testid="game-pledges">
-      <div className="flex items-center gap-2">
+    <section id="porto-io" className={`scroll-mt-32 rounded-[2rem] bg-white border border-tv-green-deep/10 p-6 md:p-7 ${className}`} aria-label="Giochi della serata" data-testid="game-pledges">
+      <div className="flex items-center gap-2 flex-wrap">
         <Dices size={18} aria-hidden="true" className="text-tv-orange" />
         <h3 className="font-display font-black text-xl text-tv-green-deep">{title}</h3>
-        {pledges.length > 0 && (
-          <span className="ml-auto text-xs font-bold text-tv-green-deep/60">{pledges.length} {pledges.length === 1 ? "gioco" : "giochi"}</span>
+        {participant && me.name && (
+          <span className="ml-auto text-xs font-bold px-2.5 py-1 rounded-full bg-tv-orange/20 text-tv-green-deep">Sei prenotato/a, {me.name}</span>
         )}
       </div>
 
-      {pledges.length > 0 ? (
-        <ul className="mt-4 grid sm:grid-cols-2 gap-3">
-          {pledges.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-tv-green-deep/[0.035] p-2.5 pr-3">
-              <Cover game={p.game} />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-tv-green-deep leading-tight truncate">
-                  {p.game?.tramaroll_url ? (
-                    <a href={p.game.tramaroll_url} target="_blank" rel="noopener noreferrer" className="hover:underline underline-offset-2">
-                      {p.game.title}<span className="sr-only"> (scheda su TramaRoll, si apre in una nuova scheda)</span>
-                    </a>
-                  ) : (p.game?.title || p.free_name)}
-                </div>
-                {p.game && gameFacts(p.game) && (
-                  <div className="mt-0.5 flex items-center gap-1 text-xs text-tv-green-deep/65">
-                    {p.game.players_min || p.game.players_max ? <Users size={11} aria-hidden="true" /> : <Clock size={11} aria-hidden="true" />}
-                    {gameFacts(p.game)}
-                  </div>
-                )}
-                <div className="mt-0.5 text-xs text-tv-green-deep/75">
-                  {p.mine ? <strong className="text-tv-orange">Lo porti tu</strong> : p.by ? <>Lo porta {p.by}</> : "Lo porta un socio"}
-                </div>
+      {/* Giochi che arrivano */}
+      <div className="mt-5">
+        <div className="text-[11px] font-black uppercase tracking-widest text-tv-green-deep/60">In arrivo{brought.length ? ` · ${brought.length}` : ""}</div>
+        {brought.length > 0 ? (
+          <div className="mt-2.5 space-y-4">
+            {groups.map((g) => (
+              <div key={g.key}>
+                {showGroupTitles && <div className="mb-2 text-xs font-bold text-tv-orange">{g.title}</div>}
+                <ul className="grid sm:grid-cols-2 gap-3">
+                {g.items.map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-tv-green-deep/[0.035] p-2.5 pr-3">
+                    <Cover game={p.game} />
+                    <div className="min-w-0 flex-1">
+                      <Title p={p} />
+                      <Facts p={p} />
+                      <div className="mt-0.5 text-xs text-tv-green-deep/75 truncate">
+                        {p.mine ? <strong className="text-tv-orange">Lo porti tu</strong> : p.by ? <>Lo porta {p.by}</> : "Lo porta un partecipante"}
+                        {p.requested_by && <span className="text-tv-green-deep/55"> · chiesto da {p.requested_by}</span>}
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <RemoveButton p={p} />
+                      <LikeButton pledge={p} canLike={participant && !p.mine} busy={busy} onToggle={() => like(p)} />
+                    </div>
+                  </li>
+            ))}
+                </ul>
               </div>
-              {p.mine && canPledge && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => remove(p)}
-                  aria-label={`Togli ${p.game?.title || p.free_name}`}
-                  className="p-2 rounded-full text-tv-green-deep/60 hover:text-tv-bordeaux hover:bg-tv-bordeaux/10 disabled:opacity-40"
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-3 text-sm text-tv-green-deep/75">Ancora nessun gioco segnato: inizia tu!</p>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-tv-green-deep/75">Ancora nessun gioco segnato{participant ? ": inizia tu!" : "."}</p>
+        )}
+      </div>
+
+      {/* Giochi cercati */}
+      {wanted.length > 0 && (
+        <div className="mt-6">
+          <div className="text-[11px] font-black uppercase tracking-widest text-tv-green-deep/60">Cercasi · qualcuno li ha?</div>
+          <ul className="mt-2.5 grid sm:grid-cols-2 gap-3">
+            {wanted.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-tv-orange/60 bg-tv-orange/[0.07] p-2.5 pr-3">
+                <Cover game={p.game} />
+                <div className="min-w-0 flex-1">
+                  <Title p={p} />
+                  <div className="mt-0.5 text-xs text-tv-green-deep/75 truncate">
+                    {p.mine ? <strong className="text-tv-orange">L'hai chiesto tu</strong> : p.by ? <>Lo cerca {p.by}</> : "Lo cerca un partecipante"}
+                  </div>
+                  {participant && !p.mine && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => bring(p)}
+                      className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 disabled:opacity-50"
+                    >
+                      <PackageCheck size={12} aria-hidden="true" /> Lo porto io
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <RemoveButton p={p} />
+                  <LikeButton pledge={p} canLike={participant && !p.mine} busy={busy} onToggle={() => like(p)} request />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
+      {/* Cosa può fare chi guarda */}
       {canPledge && (
-        <div className="mt-5 pt-5 border-t border-tv-green-deep/10">
-          {user ? (
-            <GamePicker onPick={pick} busy={busy} />
+        <div className="mt-6 pt-5 border-t border-tv-green-deep/10">
+          {participant ? (
+            <>
+              <div role="radiogroup" aria-label="Cosa vuoi fare" className="inline-flex p-1 rounded-full bg-tv-green-deep/[0.06] mb-3">
+                {[
+                  ["bring", "Porto un gioco", Dices],
+                  ["request", "Cerco un gioco", HandHelping],
+                ].map(([value, text, Icon]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === value}
+                    onClick={() => setMode(value)}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition-colors ${
+                      mode === value ? "bg-white text-tv-green-deep shadow-sm" : "text-tv-green-deep/65 hover:text-tv-green-deep"
+                    }`}
+                  >
+                    <Icon size={14} aria-hidden="true" /> {text}
+                  </button>
+                ))}
+              </div>
+              <p className="mb-2.5 text-xs text-tv-green-deep/65">
+                {mode === "bring"
+                  ? "Cerca il gioco che hai e aggiungilo: gli altri potranno mettere mi piace."
+                  : "Ti piacerebbe giocare a qualcosa? Chiedilo: chi ce l'ha può rispondere «Lo porto io»."}
+              </p>
+              <GamePicker
+                onPick={pick}
+                busy={busy}
+                label={mode === "bring" ? "Che gioco porti?" : "Che gioco cerchi?"}
+                placeholder={mode === "bring" ? "Che gioco porti? Catan, Dixit, Uno…" : "Che gioco cerchi? Wingspan, Azul…"}
+              />
+            </>
           ) : (
-            <p className="text-sm text-tv-green-deep/80">
-              Hai un gioco da portare?{" "}
-              <Link to={`/login?next=${encodeURIComponent(here)}`} className="font-bold text-tv-green-deep underline underline-offset-4">
-                Accedi
-              </Link>{" "}
-              e scegli dall'elenco: così gli altri sanno cosa troveranno.
-            </p>
+            <div className="text-sm text-tv-green-deep/80 space-y-1.5">
+              <p>
+                <strong className="text-tv-green-deep">Partecipi alla serata?</strong> Da prenotato puoi dire che gioco porti,
+                chiederne uno agli altri e mettere mi piace ai giochi in arrivo.
+              </p>
+              <p className="text-tv-green-deep/70">
+                {bookingHref && (
+                  <>
+                    <a href={bookingHref} className="font-bold text-tv-green-deep underline underline-offset-4">Prenotati</a>
+                    {" · "}
+                  </>
+                )}
+                Già prenotato? Apri il link «La tua serata» nella mail di conferma
+                {!user && (
+                  <>
+                    {" "}oppure{" "}
+                    <Link to={`/login?next=${encodeURIComponent(here)}`} className="font-bold text-tv-green-deep underline underline-offset-4">accedi</Link>
+                    {" "}con l'email della prenotazione
+                  </>
+                )}
+                .
+              </p>
+            </div>
           )}
         </div>
       )}

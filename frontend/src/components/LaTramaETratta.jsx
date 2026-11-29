@@ -131,7 +131,7 @@ export const LaTramaETratta = () => {
             ) : next ? (
               <>
                 <NextEvening ev={next} />
-                <GamePledges eventId={next.id} title="Porto io: i giochi della serata" className="mt-5" />
+                <GamePledges eventId={next.id} title="Porto io: i giochi della serata" className="mt-5" bookingHref={`/eventi/${next.slug || next.id}#prenota`} />
               </>
             ) : (
               <div className="rounded-[2.5rem] bg-white border border-tv-green-deep/10 p-7 md:p-10 flex flex-col md:flex-row md:items-center gap-6">
@@ -150,7 +150,7 @@ export const LaTramaETratta = () => {
           <section className="mt-16 md:mt-20 grid md:grid-cols-3 gap-4" aria-label="Come funziona">
             {[
               ["Scegli una serata", "Ti prenoti dalla pagina dell'evento, come per tutte le attività di Trama Viva."],
-              ["Dicci cosa porti", "Hai un gioco? Cercalo nell'elenco e premi «Porto io»: copertina, giocatori e durata sono già lì."],
+              ["Porta, chiedi, vota", "Da prenotato dici che gioco porti, chiedi quello che vorresti provare e metti mi piace ai giochi degli altri."],
               ["Si gioca", "Arrivi e trovi i tavoli pronti. Le regole le spiega chi conosce il gioco: nessuno resta a guardare."],
             ].map(([t, d], i) => (
               <div key={t} className="rounded-[2rem] bg-white border border-tv-green-deep/10 p-6">
@@ -159,6 +159,27 @@ export const LaTramaETratta = () => {
                 <p className="mt-1.5 text-sm text-tv-green-deep/75 leading-relaxed">{d}</p>
               </div>
             ))}
+          </section>
+
+          {/* Ludoteca */}
+          <section className="mt-16 md:mt-20">
+            <Link
+              to="/la-trama-e-tratta/ludoteca"
+              className="group flex flex-col md:flex-row md:items-center gap-5 rounded-[2.5rem] bg-tv-green-deep text-tv-cream p-7 md:p-10 hover:bg-tv-green-deep/95 transition-colors"
+            >
+              <span className="w-14 h-14 rounded-2xl bg-tv-orange flex items-center justify-center shrink-0" aria-hidden="true">
+                <Dices size={26} className="text-tv-green-deep" />
+              </span>
+              <span className="flex-1">
+                <span className="block font-display font-black text-2xl md:text-3xl">La ludoteca</span>
+                <span className="block mt-1 text-tv-cream/80">
+                  Centinaia di giochi divisi per categoria: cooperativi, party game, gestionali, per due… Leggi le recensioni di chi li ha provati e scrivi la tua.
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-2 font-bold text-tv-orange">
+                Sfoglia i giochi <ArrowRight size={16} aria-hidden="true" className="group-hover:translate-x-1 transition-transform" />
+              </span>
+            </Link>
           </section>
 
           {/* Altre date */}
