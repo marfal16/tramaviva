@@ -94,13 +94,26 @@ export const Hero = () => {
               <circle cx="50" cy="50" r="4" fill="#551118" />
             </svg>
           </div>
-          <div className="mt-6 rounded-3xl p-6 bg-tv-cream border border-tv-green-deep/10 rotate-[1.5deg]">
+          {/* Come funziona: i tre passi per partecipare a un evento */}
+          <div className="mt-6 rounded-3xl p-6 bg-tv-cream border border-tv-green-deep/10 rotate-[1.5deg]" data-testid="hero-how">
             <div className="text-xs font-bold uppercase text-tv-bordeaux tracking-wider">
-              Attivi dal 2026
+              Come funziona
             </div>
-            <div className="mt-2 text-tv-green-deep/80 text-sm">
-              Appena nati, già pieni di idee. Porta le tue.
-            </div>
+            <ol className="mt-3 space-y-2">
+              {[
+                "Scegli un evento",
+                "Chiedi il tuo posto: bastano nome ed email",
+                "Ti confermiamo entro 24 ore",
+              ].map((step, i) => (
+                <li key={step} className="flex items-baseline gap-3 text-sm font-medium text-tv-green-deep">
+                  <span className="font-display font-black text-lg leading-none text-tv-bordeaux w-3 shrink-0">{i + 1}</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 pt-3 border-t border-tv-green-deep/10 text-xs text-tv-green-deep/75">
+              Agli eventi «Aperto a tutti» puoi venire anche se non sei socio.
+            </p>
           </div>
 
         </div>
