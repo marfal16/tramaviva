@@ -95,6 +95,12 @@ h1, h2, h3, h4, h5, h6, .font-display {
     animation: marquee 28s linear infinite;
 }
 
+/* Banner eventi: si ferma al passaggio del mouse o con il focus da tastiera */
+.marquee-pausable:hover .marquee-track,
+.marquee-pausable:focus-within .marquee-track {
+    animation-play-state: paused;
+}
+
 /* Grain overlay */
 .grain::before {
     content: "";

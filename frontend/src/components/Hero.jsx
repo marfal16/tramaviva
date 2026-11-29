@@ -1,6 +1,10 @@
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { ThreadsBg } from "./ThreadsBg";
 import { ArrowDownRight, Sparkles } from "lucide-react";
+import { fetchEvents } from "../lib/eventsApi";
+
+const MARQUEE_MAX_EVENTS = 6;
 
 export const Hero = () => {
   const scrollTo = (href) => (e) => {
@@ -8,6 +12,31 @@ export const Hero = () => {
     const el = document.querySelector(href);
     if (el) el.scrollIntoView({ behavior: "smooth" });
   };
+
+  // Prossimi eventi per il banner (stessa chiamata della sezione Eventi, in cache)
+  const [events, setEvents] = useState([]);
+  useEffect(() => {
+    fetchEvents()
+      .then((data) => setEvents(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, []);
+
+  const [now, setNow] = useState(() => new Date());
+  const upcoming = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return events
+      .filter((ev) => ev.date && new Date(`${ev.date}T00:00:00`) >= today)
+      .sort((a, b) => eventStart(a) - eventStart(b))
+      .slice(0, MARQUEE_MAX_EVENTS);
+  }, [events]);
+
+  // Il countdown scorre solo se c'è almeno un evento da mostrare
+  useEffect(() => {
+    if (upcoming.length === 0) return undefined;
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, [upcoming.length]);
 
   return (
     <section
@@ -67,16 +96,17 @@ export const Hero = () => {
             <div className="text-xs font-bold uppercase tracking-widest mb-3">
               La nostra trama
             </div>
-            <p className="font-display font-black text-2xl leading-tight">
-              Lo conosci il copione del sabato sera?
+            <p className="font-display font-black text-3xl leading-tight">
+              Ogni filo conta.
             </p>
             <p className="mt-3 text-[15px] font-medium leading-relaxed">
-              Stesso bar, stessa pizzeria, stessi discorsi della settimana prima. Gli amici sono
-              quelli giusti: è la serata che non sorprende più.
+              Lo conosci il copione del sabato sera? Stesso bar, stessa pizzeria, stessi discorsi:
+              gli amici sono quelli giusti, è la serata che non sorprende più.
             </p>
             <p className="mt-3 text-[15px] font-medium leading-relaxed">
-              Noi lo riscriviamo, con un laboratorio, una partita, un sentiero, un film da discutere.
-              Finché, a fine serata, qualcuno che poche ore prima non conoscevi ti chiede:
+              Noi intrecciamo storie, passioni e persone: un laboratorio, una partita, un sentiero,
+              un film da discutere. Momenti autentici in cui nascono legami veri, finché qualcuno
+              che poche ore prima non conoscevi ti chiede:
             </p>
             <p className="mt-4 pr-12 font-display font-black italic text-2xl leading-tight text-tv-bordeaux">
               «Ci vediamo settimana prossima?»
@@ -119,7 +149,10 @@ export const Hero = () => {
         </div>
       </div>
 
-      {/* Marquee */}
+      {/* Marquee: i prossimi eventi con il countdown; senza eventi, le nostre attività */}
+      {upcoming.length > 0 ? (
+        <UpcomingMarquee events={upcoming} now={now} />
+      ) : (
       <div className="relative mt-14 md:mt-16 border-y border-tv-green-deep/15 py-3 overflow-hidden bg-tv-green-deep">
         <div aria-hidden="true" className="flex marquee-track whitespace-nowrap text-tv-cream font-display font-black text-xl md:text-2xl lg:text-3xl tracking-tight">
           {[...Array(2)].map((_, i) => (
@@ -146,8 +179,83 @@ export const Hero = () => {
           ))}
         </div>
       </div>
+      )}
 
     </section>
+  );
+};
+
+// ---------- Banner dei prossimi eventi ----------
+
+// Data e ora di inizio dell'evento, nel fuso locale ("2026-12-06" + "18:30")
+const eventStart = (ev) => {
+  const d = new Date(`${ev.date}T00:00:00`);
+  if (ev.time && /^\d{1,2}:\d{2}/.test(ev.time)) {
+    const [h, m] = ev.time.split(":");
+    d.setHours(parseInt(h, 10), parseInt(m, 10), 0, 0);
+  }
+  return d;
+};
+
+const pad = (n) => String(n).padStart(2, "0");
+
+const countdownLabel = (start, now) => {
+  const ms = start - now;
+  if (ms <= 0) return "In corso";
+  const days = Math.floor(ms / 86400000);
+  const hours = Math.floor((ms % 86400000) / 3600000);
+  const minutes = Math.floor((ms % 3600000) / 60000);
+  const seconds = Math.floor((ms % 60000) / 1000);
+  return days > 0
+    ? `tra ${days}g ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`
+    : `tra ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+};
+
+const UpcomingMarquee = ({ events, now }) => {
+  // Con pochi eventi la lista si ripete, così il nastro resta pieno anche su schermi larghi
+  const items = [];
+  while (items.length < 4) items.push(...events);
+  const duration = Math.max(30, items.length * 9);
+
+  const renderCopy = (copy) => (
+    <div key={copy} className="flex items-center gap-10 px-6" aria-hidden={copy > 0 ? "true" : undefined}>
+      {items.map((ev, i) => {
+        const start = eventStart(ev);
+        return (
+          <React.Fragment key={`${ev.id}-${i}`}>
+            <Link
+              to={`/eventi/${ev.slug || ev.id}`}
+              tabIndex={copy > 0 || i >= events.length ? -1 : undefined}
+              className="group inline-flex items-center gap-4 hover:text-tv-orange focus-visible:text-tv-orange transition-colors"
+            >
+              <span className="font-sans text-xs md:text-sm font-bold uppercase tracking-widest text-tv-cream/70">
+                {start.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" })}
+              </span>
+              <span>{ev.title}</span>
+              <span className="font-sans text-sm md:text-base font-bold tabular-nums px-3 py-1 rounded-full bg-tv-cream/10 text-tv-orange">
+                {countdownLabel(start, now)}
+              </span>
+            </Link>
+            <span className={i % 2 ? "text-tv-sky" : "text-tv-orange"} aria-hidden="true">✦</span>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div
+      className="marquee-pausable relative mt-14 md:mt-16 border-y border-tv-green-deep/15 py-3 overflow-hidden bg-tv-green-deep"
+      data-testid="hero-upcoming-marquee"
+      aria-label="Prossimi eventi"
+    >
+      <div
+        className="flex marquee-track whitespace-nowrap text-tv-cream font-display font-black text-xl md:text-2xl lg:text-3xl tracking-tight"
+        style={{ animationDuration: `${duration}s` }}
+      >
+        {[0, 1].map(renderCopy)}
+      </div>
+    </div>
   );
 };
 
