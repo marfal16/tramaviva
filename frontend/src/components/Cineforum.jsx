@@ -7,7 +7,7 @@ import CoverSearchWidget from "./CoverSearchWidget";
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const WHATSAPP_CINEFORUM = "https://chat.whatsapp.com/IXeTAXUIfdK54NiJEaO7Pt";
 
-import { FILM_GENRES } from "../lib/films";
+import { FILM_GENRES, LAST_MONTHLY_VOTE, usesMonthlyVote } from "../lib/films";
 import { MoviePicks } from "./MoviePicks";
 export { FILM_GENRES };
 
@@ -21,16 +21,6 @@ const fmtMonthYear = (iso) => {
   if (!iso) return "";
   try { return new Date(iso + "-01").toLocaleDateString("it-IT", { month: "long", year: "numeric" }); }
   catch { return iso; }
-};
-
-const getUpcomingMonths = (count = 7) => {
-  const months = [];
-  const now = new Date();
-  for (let i = 0; i < count; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
-    months.push(d.toISOString().slice(0, 7));
-  }
-  return months;
 };
 
 const getNextMonthTitle = () => {
@@ -141,17 +131,6 @@ const TrailerSection = ({ trailerUrl, coverUrl, title }) => {
     </div>
   );
 };
-
-const SectionHeading = ({ dot, label, title, sub, labelSize = "text-xs" }) => (
-  <div className="mb-8">
-    <div className="flex items-center gap-2 mb-3">
-      <span className={`w-2.5 h-2.5 rounded-full ${dot}`} />
-      <span className={`${labelSize} font-black uppercase tracking-widest text-tv-green-deep/75`}>{label}</span>
-    </div>
-    <h2 className="font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">{title}</h2>
-    {sub && <p className="mt-2 text-tv-green-deep/75">{sub}</p>}
-  </div>
-);
 
 // ── Form recensione film (dentro il modal) ───────────────────────────────────
 export const FilmReviewForm = ({ film, onReviewAdded }) => {
@@ -452,12 +431,6 @@ const FilmCard = ({ film, reviewsByFilm, events = [], poster = false }) => {
 
 // ── Form proposta film ───────────────────────────────────────────────────────
 const ProposalForm = ({ currentMonth, onSubmit, onClose, initialData }) => {
-  const defaultMonth = (() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + 1);
-    const next = d.toISOString().slice(0, 7);
-    return getUpcomingMonths().includes(currentMonth) ? currentMonth : next;
-  })();
   const [form, setForm] = useState({
     title: initialData?.title || "",
     director: initialData?.director || "",
@@ -467,7 +440,7 @@ const ProposalForm = ({ currentMonth, onSubmit, onClose, initialData }) => {
     trailer_url: initialData?.trailer_url || "",
     discussion_topics: initialData?.discussion_topics || "",
     external_reviews: [],
-    proposed_month: defaultMonth,
+    proposed_month: currentMonth,
     nome: initialData?.nome || "",
     cognome: initialData?.cognome || "",
   });
@@ -635,14 +608,6 @@ const ProposalForm = ({ currentMonth, onSubmit, onClose, initialData }) => {
             <button type="button" onClick={() => set("external_reviews", [...(form.external_reviews || []), { source: "", score: "", url: "" }])}
               className="text-xs text-tv-sky font-bold">+ Aggiungi recensione esterna</button>
           </div>
-          <label>
-            <div className={labelClass}>Mese di riferimento *</div>
-            <select className={fieldClass} value={form.proposed_month} onChange={(e) => set("proposed_month", e.target.value)} required>
-              {getUpcomingMonths().map((m) => (
-                <option key={m} value={m}>{fmtMonthYear(m)}</option>
-              ))}
-            </select>
-          </label>
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose} className="flex-1 px-4 py-3 rounded-full border border-tv-green-deep/20 text-tv-green-deep font-bold text-sm">Annulla</button>
             <button type="submit" disabled={sending} className="flex-1 px-4 py-3 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm disabled:opacity-60">
@@ -918,7 +883,7 @@ const VotingCountdown = ({ endsAt, onExpire }) => {
 };
 
 // ── Card proposta film nella griglia ─────────────────────────────────────────
-const FilmProposalCard = ({ proposal, onVote, onUnvote, onReproponi, disabled, onVoteRequest }) => {
+const FilmProposalCard = ({ proposal, onVote, onUnvote, disabled, onVoteRequest }) => {
   const [showDetail, setShowDetail] = useState(false);
   const [showVoteModal, setShowVoteModal] = useState(false);
   const initials = [proposal.nome?.[0], proposal.cognome?.[0]].filter(Boolean).join("").toUpperCase();
@@ -968,15 +933,6 @@ const FilmProposalCard = ({ proposal, onVote, onUnvote, onReproponi, disabled, o
                 <span className="text-xs text-tv-green-deep/75 truncate">{[proposal.nome, proposal.cognome].filter(Boolean).join(" ")}</span>
               </div>
             ) : <span />}
-            {onReproponi && (
-              <button
-                onClick={(e) => { e.stopPropagation(); e.preventDefault(); onReproponi(proposal); }}
-                className="shrink-0 text-[10px] font-bold text-tv-green-deep/75 hover:text-tv-bordeaux transition-colors px-2 py-1 rounded-full hover:bg-tv-bordeaux/8"
-                style={disabled ? { pointerEvents: "auto", opacity: 1, filter: "none" } : {}}
-              >
-                ↩ Riproponi
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -1046,12 +1002,11 @@ const CineforumPasswordModal = ({ onSuccess, onClose }) => {
 };
 
 // ── Sezione proposte film ─────────────────────────────────────────────────────
-const FilmProposalsSection = () => {
+const FilmProposalsSection = ({ month }) => {
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedMonth, setSelectedMonth] = useState(null);
+  const selectedMonth = month;
   const [showForm, setShowForm] = useState(false);
-  const [reproponiData, setReproponiData] = useState(null);
   const [cineforumConfig, setCineforumConfig] = useState(null);
   const [communityPwd, setCommunityPwd] = useState(() => localStorage.getItem(CINEFORUM_PWD_KEY) || "");
   const [showPwdModal, setShowPwdModal] = useState(false);
@@ -1067,25 +1022,12 @@ const FilmProposalsSection = () => {
       .finally(() => setLoading(false));
   }, [selectedMonth]);
 
-  const [allMonths, setAllMonths] = useState([]);
-  const loadAllMonths = useCallback(() => {
-    const nextMonthStr = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); })();
-    fetch(`${BACKEND_URL}/api/film-proposals`)
-      .then((r) => r.json())
-      .then((d) => {
-        const existingMonths = [...new Set((Array.isArray(d) ? d : []).map((p) => p.proposed_month).filter(Boolean))];
-        // Includi sempre il mese futuro per permettere nuove proposte
-        const months = [...new Set([...existingMonths, nextMonthStr])].sort().reverse();
-        setAllMonths(months);
-        // Default: mese più recente con proposte; mese futuro solo se già selezionato
-        const defaultMonth = existingMonths.length > 0 ? [...existingMonths].sort().reverse()[0] : nextMonthStr;
-        setSelectedMonth(prev => prev === null ? defaultMonth : (months.includes(prev) ? prev : defaultMonth));
-      })
-      .catch(() => {});
-  }, []);
-  useEffect(() => { loadAllMonths(); }, [loadAllMonths]);
-
   useEffect(() => { load(); }, [load]);
+
+  // Chi arriva dalla pagina della serata (/cineforum#proposte) va dritto al voto, che si carica dopo la pagina
+  useEffect(() => {
+    if (!loading && window.location.hash === "#proposte") document.getElementById("proposte")?.scrollIntoView();
+  }, [loading]);
 
   useEffect(() => {
     if (!selectedMonth) return;
@@ -1131,30 +1073,23 @@ const FilmProposalsSection = () => {
     setProposals((prev) => prev.map((p) => (p.id === id ? updated : p)).sort((a, b) => b.votes - a.votes));
   };
 
-  const sectionTitle = (() => {
-    const ym = selectedMonth || proposals[0]?.proposed_month;
-    if (!ym) return "Cosa guardiamo dopo?";
-    try {
-      const mese = new Date(ym + "-01").toLocaleDateString("it-IT", { month: "long" });
-      const prep = /^[aeiouAEIOU]/.test(mese) ? "ad" : "a";
-      return `Cosa guardiamo ${prep} ${mese}`;
-    } catch { return "Cosa guardiamo dopo?"; }
-  })();
-
   return (
-    <section id="proposte" className="py-14 md:py-20 px-6 md:px-10 bg-tv-green-deep/[0.03] scroll-mt-24">
-      <div className="mx-auto max-w-5xl">
+    <section id="proposte" className="mt-8" aria-label="Voto del film">
+      <div>
         {(() => {
           const proposalsClosed = cineforumConfig?.proposals_ends_at && new Date(cineforumConfig.proposals_ends_at) <= new Date();
           return (
             <>
               <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
-                <SectionHeading
-                  dot="bg-tv-orange"
-                  label="Proposte del mese"
-                  title={sectionTitle}
-                  sub={proposalsClosed ? "Le votazioni sono aperte — scegli il tuo film preferito!" : "Proponi un film e vota i tuoi preferiti. I più votati diventano le prossime visioni."}
-                />
+                <div>
+                  <h3 className="font-display font-black text-2xl text-tv-green-deep leading-tight">
+                    {cineforumConfig?.winner_proclaimed ? "Il film è stato scelto" : "Che film guardiamo?"}
+                  </h3>
+                  <p className="mt-1 text-tv-green-deep/75">
+                    {cineforumConfig?.winner_proclaimed ? "Grazie a chi ha proposto e votato."
+                      : proposalsClosed ? "Tocca un film per votarlo." : "Tocca un film per votarlo, oppure proponine uno tu."}
+                  </p>
+                </div>
                 {!proposalsClosed && !cineforumConfig?.winner_proclaimed && (
                   <button
                     onClick={() => {
@@ -1180,23 +1115,6 @@ const FilmProposalsSection = () => {
             </>
           );
         })()}
-
-        {/* Filtro mese */}
-        {allMonths.length > 1 && (
-          <div className="flex gap-2 mb-8 overflow-x-auto pb-1 no-scrollbar -mx-6 px-6 md:mx-0 md:px-0">
-            {allMonths.map((m) => (
-              <button
-                key={m}
-                onClick={() => setSelectedMonth(m)}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold shrink-0 transition-colors ${
-                  selectedMonth === m ? "bg-tv-green-deep text-tv-cream" : "bg-white border border-tv-green-deep/15 text-tv-green-deep/75 hover:bg-tv-green-deep/5"
-                }`}
-              >
-                {fmtMonthYear(m)}
-              </button>
-            ))}
-          </div>
-        )}
 
         {/* Countdown fine votazioni */}
         {cineforumConfig?.voting_ends_at && !cineforumConfig?.winner_proclaimed && (
@@ -1252,7 +1170,6 @@ const FilmProposalsSection = () => {
             {[...proposals].sort((a, b) => (a.rush_excluded ? 1 : 0) - (b.rush_excluded ? 1 : 0)).map((p) => (
               <FilmProposalCard key={p.id} proposal={p} onVote={handleVote} onUnvote={handleUnvote}
                 disabled={!!p.rush_excluded}
-                onReproponi={(prop) => { setReproponiData(prop); setShowForm(true); }}
                 onVoteRequest={(proceed) => {
                   if (cineforumConfig?.community_password && !communityPwd) {
                     setPendingAction(() => proceed); setShowPwdModal(true);
@@ -1264,9 +1181,7 @@ const FilmProposalsSection = () => {
       </div>
 
       {showForm && (
-        <ProposalForm currentMonth={selectedMonth} onSubmit={() => { loadAllMonths(); load(); }}
-          onClose={() => { setShowForm(false); setReproponiData(null); }}
-          initialData={reproponiData} />
+        <ProposalForm currentMonth={selectedMonth} onSubmit={load} onClose={() => setShowForm(false)} />
       )}
       {showPwdModal && (
         <CineforumPasswordModal onClose={() => { setShowPwdModal(false); setPendingAction(null); }}
@@ -1283,70 +1198,32 @@ const FilmProposalsSection = () => {
 
 // ── Pagina principale ────────────────────────────────────────────────────────
 // Link al gruppo WhatsApp del cineforum
-const WhatsAppCineforumLink = ({ className = "inline-flex" }) => (
+const WhatsAppCineforumLink = () => (
   <a href={WHATSAPP_CINEFORUM} target="_blank" rel="noopener noreferrer"
-     className={`${className} items-center gap-3 px-5 py-3 rounded-2xl bg-[#25D366]/10 border border-[#25D366]/25 hover:bg-[#25D366]/15 transition-colors group`}>
-    <MessageCircle size={18} className="text-[#25D366] shrink-0" />
-    <div className="min-w-0">
-      <div className="text-[10px] font-black uppercase tracking-widest text-tv-green-deep/75 mb-0.5">Community WhatsApp</div>
-      <div className="text-sm font-bold text-tv-green-deep leading-tight">Unisciti al gruppo del Cineforum</div>
-    </div>
-    <ArrowRight size={14} className="text-tv-green-deep/75 group-hover:translate-x-0.5 transition-transform shrink-0 ml-auto" />
+     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm font-bold text-tv-green-deep hover:bg-tv-mint/30 transition-colors">
+    <MessageCircle size={16} className="text-[#128C4B]" aria-hidden="true" /> Gruppo WhatsApp
+    <span className="sr-only">(si apre in una nuova scheda)</span>
   </a>
 );
 
-// Archivio compatto: locandine in griglia (desktop)
-const POSTERS_PREVIEW = 12;
-const WatchedPostersGrid = ({ films, reviewsByFilm, events }) => {
-  const [showAll, setShowAll] = useState(false);
-  const visible = showAll ? films : films.slice(0, POSTERS_PREVIEW);
-  return (
-    <>
-      <div className="grid grid-cols-3 gap-x-3 gap-y-4">
-        {visible.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} poster />)}
-      </div>
-      {films.length > POSTERS_PREVIEW && (
-        <button type="button" onClick={() => setShowAll(v => !v)} aria-expanded={showAll}
-          className="mt-5 text-sm font-bold text-tv-green-deep underline underline-offset-4 hover:text-tv-bordeaux">
-          {showAll ? "Mostra meno" : `Mostra tutti i ${films.length} film visti`}
-        </button>
-      )}
-    </>
-  );
-};
+// La prossima serata: quando, dove, e che film (scelto, da votare col voto del mese, o da votare da prenotati)
+const NextEvening = ({ ev }) => (
+  <div className="rounded-[2rem] bg-tv-sky text-tv-green-deep p-6 md:p-8 flex flex-col md:flex-row md:items-center gap-5">
+    <div className="flex-1 min-w-0">
+      <h3 className="font-display font-black text-2xl md:text-3xl leading-tight">{ev.title.trim()}</h3>
+      <p className="mt-2 font-semibold first-letter:uppercase">
+        {new Date(ev.date).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}
+        {ev.time ? ` · ${ev.time}` : ""}{ev.location ? ` · ${ev.location}` : ""}
+      </p>
+    </div>
+    <Link to={`/eventi/${ev.slug || ev.id}#prenota`}
+      className="shrink-0 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green-deep/85 transition-colors">
+      {ev.spots <= 0 ? "Lista d'attesa" : "Prenotati"} <ArrowRight size={15} aria-hidden="true" />
+    </Link>
+  </div>
+);
 
-const MONTHLY_VOTE_END = new Date(2027, 0, 1);
-
-// La prossima serata di cineforum (categoria "Cineforum") con proposte e voti dei prenotati, e il link alla cineteca
-const NextCineEvening = ({ events }) => {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const next = (events || []).filter((e) => e.category === "Cineforum" && new Date(e.date) >= today)
-    .sort((a, b) => new Date(a.date) - new Date(b.date))[0];
-  return (
-    <section className="pb-14 md:pb-20 px-6 md:px-10">
-      <div className="mx-auto max-w-5xl">
-        <SectionHeading dot="bg-tv-sky" label="Prossima serata" title={next ? "Proponi e vota il film della serata" : "Si vota per serata"}
-          sub={next ? undefined : "Da gennaio il film si sceglie per ogni serata: chi si prenota propone un film e vota quelli degli altri."} />
-        {next && (
-          <Link to={`/eventi/${next.slug || next.id}`} className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-tv-sky/20 px-5 py-4 hover:bg-tv-sky/30">
-            <span className="font-display font-black text-xl text-tv-green-deep">{next.title.trim()}</span>
-            <span className="text-sm text-tv-green-deep/75 first-letter:uppercase">{new Date(next.date).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}{next.time ? ` · ${next.time}` : ""}</span>
-            <span className="ml-auto inline-flex items-center gap-1 text-sm font-bold text-tv-green-deep">Prenotati <ArrowRight size={14} aria-hidden="true" /></span>
-          </Link>
-        )}
-        {next && <MoviePicks eventId={next.id} bookingHref={`/eventi/${next.slug || next.id}#prenota`} />}
-        <Link to="/cineforum/cineteca" className="mt-5 group flex items-center gap-4 rounded-[2rem] bg-tv-green-deep text-tv-cream p-6 hover:bg-tv-green-deep/95">
-          <span className="w-12 h-12 rounded-2xl bg-tv-sky flex items-center justify-center shrink-0" aria-hidden="true"><Film size={22} className="text-tv-green-deep" /></span>
-          <span className="flex-1">
-            <span className="block font-display font-black text-xl">La cineteca</span>
-            <span className="block text-sm text-tv-cream/80">Tutti i film visti al cineforum e quelli proposti dai soci, per genere.</span>
-          </span>
-          <ArrowRight size={18} aria-hidden="true" className="text-tv-sky group-hover:translate-x-1 transition-transform" />
-        </Link>
-      </div>
-    </section>
-  );
-};
+const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 
 export const Cineforum = () => {
   const [films, setFilms] = useState([]);
@@ -1375,105 +1252,96 @@ export const Cineforum = () => {
     return map;
   }, [reviews]);
 
-  const inVisione   = films.filter(f => f.status === "in_visione");
-  const conclusi    = films.filter(f => f.status === "concluso");
-  const prossimi    = films.filter(f => f.status === "prossimamente");
+  const inVisione = films.filter(f => f.status === "in_visione");
+  const conclusi = films.filter(f => f.status === "concluso");
+  const prossimi = films.filter(f => f.status === "prossimamente");
+
+  // Un solo voto alla volta: quello del mese fino a dicembre 2026, poi quello della serata
+  const serate = events.filter(e => e.category === "Cineforum");
+  const next = serate.filter(e => new Date(e.date) >= dayStart()).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  const lastMonthlyDone = serate.some(e => String(e.date).startsWith(LAST_MONTHLY_VOTE) && new Date(e.date) < dayStart());
+  const monthlyVote = new Date() < new Date(2027, 0, 1) && (next ? usesMonthlyVote(next) : !lastMonthlyDone);
+  const nothingPlanned = !next && !monthlyVote;
 
   return (
     <div className="bg-tv-cream">
-      {/* Hero */}
-      <section className="pt-32 pb-6 md:pt-40 md:pb-8 px-6 md:px-10">
+      {/* Apertura */}
+      <section className="pt-32 pb-10 md:pt-40 md:pb-12 px-6 md:px-10">
         <div className="mx-auto max-w-5xl">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-tv-sky/90 text-tv-green-deep text-xs font-bold uppercase tracking-wider mb-7">
-            <Film size={13} /> Cineforum · Trama Viva APS
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-tv-sky/90 text-tv-green-deep text-xs font-bold uppercase tracking-wider mb-6">
+            <Film size={13} aria-hidden="true" /> Cineforum · Trama Viva APS
           </div>
           <h1 className="font-display font-black text-5xl md:text-6xl lg:text-7xl leading-[0.93] tracking-tight text-tv-green-deep">
             Stessa sala, <span className="italic font-light text-tv-sky">sguardi diversi</span>.
           </h1>
-          <p className="mt-6 max-w-2xl text-lg text-tv-green-deep/75">
-            Scegliamo un film, lo guardiamo, lo discutiamo. Dal voto dei titoli alla discussione finale, ogni proiezione è un pretesto per guardarsi — e guardare il mondo — con occhi nuovi.
+          <p className="mt-5 max-w-xl text-lg text-tv-green-deep/75">
+            Scegliamo un film, lo guardiamo insieme e poi ne parliamo.
           </p>
-        </div>
-      </section>
-
-      {/* WhatsApp: in cima solo se non c'è niente da mettergli accanto */}
-      {(loading || films.every(f => f.status !== "in_visione" && f.status !== "concluso")) && (
-        <div className="px-6 md:px-10 pb-6 md:pb-8">
-          <div className="mx-auto max-w-5xl">
+          <div className="mt-6 flex flex-wrap gap-3">
             <WhatsAppCineforumLink />
+            <Link to="/cineforum/cineteca"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm font-bold text-tv-green-deep hover:bg-tv-sky/30 transition-colors">
+              <Film size={16} aria-hidden="true" /> Cineteca
+            </Link>
           </div>
         </div>
-      )}
+      </section>
 
       {loading ? (
         <div className="text-center text-tv-green-deep/75 py-24">Caricamento…</div>
       ) : (
         <>
-          {/* In visione + WhatsApp a sinistra, archivio a locandine a destra (desktop) */}
-          {(inVisione.length > 0 || conclusi.length > 0) && (
-            <section className="pt-2 pb-14 md:pb-20 px-6 md:px-10">
-              <div className="mx-auto max-w-5xl grid lg:grid-cols-12 gap-x-10 gap-y-10">
-                <div className={conclusi.length > 0 ? "lg:col-span-7" : "lg:col-span-12"}>
-                  {inVisione.length > 0 ? (
-                    <>
-                      <SectionHeading dot="bg-tv-sky" label="Ora in corso" title="Stiamo guardando" />
-                      <div className="grid gap-4 mb-5">
-                        {inVisione.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <SectionHeading dot="bg-tv-sky" label="Ora in corso" title="Il prossimo film lo scegliete voi" />
-                      <div className="rounded-[2rem] bg-white border border-tv-green-deep/10 p-6 mb-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                        <div className="w-12 h-12 rounded-2xl bg-tv-sky/30 flex items-center justify-center shrink-0">
-                          <Film size={22} className="text-tv-green-deep" aria-hidden="true" />
-                        </div>
-                        <p className="flex-1 text-sm text-tv-green-deep/80 leading-relaxed">
-                          Al momento non c'è una proiezione in corso. Proponi un titolo o vota quelli degli altri: i più votati diventano la prossima visione.
-                        </p>
-                        <a href={new Date() < MONTHLY_VOTE_END ? "#proposte" : "#film-serata"} className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green-deep/85 transition-colors">
-                          {new Date() < MONTHLY_VOTE_END ? "Vota i film del mese" : "Vota il film della serata"} <ArrowRight size={14} aria-hidden="true" />
-                        </a>
-                      </div>
-                    </>
-                  )}
-                  <WhatsAppCineforumLink className="flex w-full" />
-                </div>
-                {conclusi.length > 0 && (
-                  <div className="hidden lg:block lg:col-span-5">
-                    <SectionHeading dot="bg-tv-bordeaux" label="Archivio" title="Film visti" sub={`${conclusi.length} film guardati e discussi insieme.`} />
-                    <WatchedPostersGrid films={conclusi} reviewsByFilm={reviewsByFilm} events={events} />
+          {/* 1. Adesso: la prossima serata e il suo film */}
+          <section className="pb-16 md:pb-20 px-6 md:px-10" aria-labelledby="cine-adesso">
+            <div className="mx-auto max-w-5xl">
+              <h2 id="cine-adesso" className="mb-5 font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">Prossima serata</h2>
+              {next ? <NextEvening ev={next} /> : (
+                <p className="rounded-[2rem] bg-white border border-tv-green-deep/10 p-6 text-tv-green-deep/80">
+                  {nothingPlanned ? "La data della prossima serata arriva presto: la annunciamo nel gruppo WhatsApp." : "La data arriva presto. Intanto scegliamo il film."}
+                </p>
+              )}
+              {inVisione.length > 0 && (
+                <div className="mt-8">
+                  <h3 className="mb-4 font-display font-black text-2xl text-tv-green-deep leading-tight">Guardiamo</h3>
+                  <div className="grid gap-4">
+                    {inVisione.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
                   </div>
-                )}
-              </div>
-            </section>
-          )}
-
-          {/* Prossima serata: il film lo scelgono i prenotati */}
-          <NextCineEvening events={events} />
-
-          {/* Proposte del mese: il voto mensile finisce con dicembre 2026, poi si vota per serata */}
-          {new Date() < MONTHLY_VOTE_END ? <FilmProposalsSection /> : null}
-
-          {/* Archivio */}
-          {conclusi.length > 0 && (
-            <section className="py-14 md:py-20 px-6 md:px-10 lg:hidden">
-              <div className="mx-auto max-w-5xl">
-                <SectionHeading dot="bg-tv-bordeaux" label="Archivio" title="Film visti" sub="I film che abbiamo guardato e discusso insieme." />
-                <div className="grid md:grid-cols-2 gap-4">
-                  {conclusi.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
                 </div>
-              </div>
-            </section>
-          )}
+              )}
+              {monthlyVote
+                ? <FilmProposalsSection month={LAST_MONTHLY_VOTE} />
+                : next && <MoviePicks eventId={next.id} title="Che film guardiamo?" className="mt-5" bookingHref={`/eventi/${next.slug || next.id}#prenota`} />}
+            </div>
+          </section>
 
-          {/* Prossimamente */}
+          {/* 2. In arrivo */}
           {prossimi.length > 0 && (
-            <section className="py-14 md:py-20 px-6 md:px-10 bg-tv-green-deep/[0.03]">
+            <section className="pb-16 md:pb-20 px-6 md:px-10" aria-labelledby="cine-arrivo">
               <div className="mx-auto max-w-5xl">
-                <SectionHeading dot="bg-tv-orange" label="In arrivo" title="Prossime proiezioni selezionate" />
+                <h2 id="cine-arrivo" className="mb-5 font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">In arrivo</h2>
                 <div className="grid md:grid-cols-2 gap-4">
                   {prossimi.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 3. Film visti: gli ultimi sei, il resto è nella cineteca */}
+          {conclusi.length > 0 && (
+            <section className="py-14 md:py-20 px-6 md:px-10 bg-tv-green-deep/[0.04]" aria-labelledby="cine-visti">
+              <div className="mx-auto max-w-5xl">
+                <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+                  <div>
+                    <h2 id="cine-visti" className="font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">Film visti</h2>
+                    <p className="mt-1 text-tv-green-deep/75">Tocca un film per leggere o scrivere una recensione.</p>
+                  </div>
+                  <Link to="/cineforum/cineteca" className="inline-flex items-center gap-1.5 text-sm font-bold text-tv-green-deep underline underline-offset-4 hover:text-tv-bordeaux">
+                    Vedi tutta la cineteca <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </div>
+                <div className="grid grid-cols-3 md:grid-cols-6 gap-3 md:gap-4">
+                  {[...conclusi].sort((a, b) => String(b.screening_month || "").localeCompare(String(a.screening_month || ""))).slice(0, 6)
+                    .map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} poster />)}
                 </div>
               </div>
             </section>

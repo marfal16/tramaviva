@@ -49,10 +49,10 @@ export const CineEveningsManager = ({ token }) => {
                   <strong className="text-tv-green-deep">{ev.event.title}</strong>
                   <span className="text-sm text-tv-green-deep/65">{new Date(ev.event.date).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}{ev.event.time ? ` · ${ev.event.time}` : ""}</span>
                   <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${ev.open ? "bg-tv-sky/30 text-tv-green-deep" : ev.winner ? "bg-tv-green/30 text-tv-green-deep" : ev.tie.length ? "bg-tv-orange/30 text-tv-green-deep" : "bg-tv-green-deep/10 text-tv-green-deep"}`}>
-                    {ev.open ? `Voto aperto fino a ${fmt(ev.deadline)}` : ev.winner ? "Film scelto" : ev.tie.length ? "Parità: scegli tu" : "Voto chiuso"}
+                    {ev.mode === "monthly" ? "Voto del mese" : ev.open ? `Voto aperto fino a ${fmt(ev.deadline)}` : ev.winner ? "Film scelto" : ev.tie.length ? "Parità: scegli tu" : "Voto chiuso"}
                   </span>
                 </div>
-                {ev.picks.length === 0 ? <p className="mt-2 text-sm text-tv-green-deep/60">Ancora nessuna proposta.</p> : (
+                {ev.picks.length === 0 ? <p className="mt-2 text-sm text-tv-green-deep/60">{ev.mode === "monthly" ? "Per le serate fino a dicembre 2026 il film si sceglie col voto del mese, qui sotto." : "Ancora nessuna proposta."}</p> : (
                   <ul className="mt-3 divide-y divide-tv-green-deep/10">
                     {ev.picks.map((p) => (
                       <li key={p.id} className="py-2 flex items-center gap-3">

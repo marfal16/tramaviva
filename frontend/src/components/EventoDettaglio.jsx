@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { GamePledges } from "./GamePledges";
 import { MoviePicks } from "./MoviePicks";
+import { usesMonthlyVote } from "../lib/films";
 import { rememberBooking } from "../lib/bookings";
 import axios from "axios";
 import { toast } from "sonner";
@@ -231,6 +232,13 @@ export const EventoDettaglio = () => {
     }
   };
 
+  // Chi arriva con un'ancora (es. #prenota) va a quel punto: l'evento si carica dopo la pagina
+  const eventId = event?.id;
+  useEffect(() => {
+    if (!eventId || !window.location.hash) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [eventId]);
+
   const submitWaitlist = async (e) => {
     e.preventDefault();
     if (!waitlistForm.name || !waitlistForm.email) {
@@ -431,7 +439,7 @@ export const EventoDettaglio = () => {
               {event.category === "Cineforum" && (
                 <>
                   <Link
-                    to="/cineforum"
+                    to={usesMonthlyVote(event) && !isPast(event.date) ? "/cineforum#proposte" : "/cineforum"}
                     className="group mt-10 flex items-center gap-4 rounded-[2rem] bg-tv-sky/20 border border-tv-sky/40 px-5 py-4 hover:bg-tv-sky/30 transition-colors"
                   >
                     <div className="w-10 h-10 rounded-2xl bg-tv-sky flex items-center justify-center shrink-0" aria-hidden="true">
@@ -439,8 +447,8 @@ export const EventoDettaglio = () => {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[10px] font-black uppercase tracking-widest text-tv-green-deep/75 mb-0.5">Cineforum · Trama Viva</div>
-                      <div className="font-bold text-tv-green-deep text-sm leading-tight">Il film lo scelgono i prenotati.</div>
-                      <div className="text-xs text-tv-green-deep/75 mt-0.5">Proponi un film e vota quelli degli altri: si chiude 2 giorni prima.</div>
+                      <div className="font-bold text-tv-green-deep text-sm leading-tight">{isPast(event.date) ? "È stata una serata del nostro cineforum." : usesMonthlyVote(event) ? "Il film lo scegliamo insieme." : "Il film lo scelgono i prenotati."}</div>
+                      <div className="text-xs text-tv-green-deep/75 mt-0.5">{isPast(event.date) ? "Guarda i film visti e le prossime serate." : usesMonthlyVote(event) ? "Vota il film del mese nella pagina del Cineforum." : "Proponi un film e vota quelli degli altri: si chiude 2 giorni prima."}</div>
                     </div>
                     <span className="inline-flex items-center gap-1 text-xs font-bold text-tv-green-deep/75 group-hover:text-tv-green-deep transition-colors shrink-0">
                       Il Cineforum <ArrowRight size={12} aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform" />
@@ -488,7 +496,7 @@ export const EventoDettaglio = () => {
             </div>
 
             {/* Sidebar info + form */}
-            <aside id="prenota" className="md:col-span-5 space-y-5 scroll-mt-28">
+            <aside id="prenota" className="md:col-span-5 space-y-5">
               <div className="bg-tv-green-deep text-tv-cream rounded-[2rem] p-7">
                 <div className="text-xs font-bold uppercase tracking-widest opacity-75">Quando</div>
                 <div className="mt-1 font-display font-black text-2xl capitalize">

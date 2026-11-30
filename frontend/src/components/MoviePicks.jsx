@@ -205,6 +205,7 @@ export const MoviePicks = ({ eventId, className = "", bookingHref = null, title 
   const remove = (p) => act(() => axios.delete(`${base}/${p.id}`, headers()));
 
   if (!data || data.error) return null;
+  if (data.mode === "monthly") return null; // il rimando al voto del mese lo mostra la pagina dell'evento
   const { picks, open, deadline, winner, tie = [], me = {} } = data;
   if (!open && picks.length === 0) return null;
   const participant = !!me.participant && open;

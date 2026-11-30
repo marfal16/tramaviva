@@ -2029,6 +2029,8 @@ def _serata_url(event: dict, signup: dict) -> Optional[str]:
     """Link "La tua serata" (solo serate giochi): apre l'evento riconoscendo la prenotazione, senza account."""
     if event.get("category") not in (GAMES_CATEGORY, "Cineforum") or not signup.get("cancel_token"):
         return None
+    if event.get("category") == CINE_CATEGORY and _uses_monthly_vote(event):
+        return None  # per questa serata non c'è ancora niente da proporre o votare con la prenotazione
     return f"https://www.tramavivaaps.com/eventi/{event.get('slug') or event.get('id')}?prenotazione={signup['cancel_token']}"
 
 
@@ -2664,6 +2666,15 @@ async def admin_link_free_name(body: FreeNameLinkIn):
 # La cineteca riunisce i film già visti, quelli proposti nei voti mensili e quelli aggiunti dai soci.
 CINE_CATEGORY = "Cineforum"
 CINE_VOTE_CLOSE_HOURS = 48
+# Il voto per serata parte da gennaio 2027: le serate prima di questa data usano ancora il voto mensile, così per lo
+# stesso film non ci sono mai due votazioni aperte (tenere allineato a frontend/src/lib/films.js).
+CINE_EVENING_VOTE_FROM = "2027-01-01"
+
+
+def _uses_monthly_vote(ev: dict) -> bool:
+    return str(ev.get("date", ""))[:10] < CINE_EVENING_VOTE_FROM
+
+
 MAX_MOVIE_PICKS_PER_PERSON = 1
 
 
@@ -2911,6 +2922,10 @@ async def _ensure_winner_film(ev: dict, movie_slug: str):
 
 
 async def _picks_view(ev: dict, me: Optional[dict]) -> dict:
+    # Senza un film già scelto a mano dall'admin, la serata del vecchio sistema rimanda al voto mensile
+    if _uses_monthly_vote(ev) and not ev.get("movie_winner"):
+        return {"picks": [], "open": False, "mode": "monthly", "deadline": None, "winner": None, "tie": [],
+                "me": {"participant": bool(me)}}
     picks = await db.movie_picks.find({"event_id": ev["id"]}, {"_id": 0}).sort("created_at", 1).to_list(200)
     slugs = [p["movie_slug"] for p in picks]
     movies = {m["slug"]: m for m in await db.movies.find({"slug": {"$in": slugs}}, {**_MOVIE_PUBLIC, "description": 1}).to_list(200)}
@@ -2946,6 +2961,8 @@ async def _picks_view(ev: dict, me: Optional[dict]) -> dict:
 
 async def _require_cine_participant(event_id: str, authorization: Optional[str], booking_token: Optional[str]):
     ev = await _cine_event(event_id)
+    if _uses_monthly_vote(ev):
+        raise HTTPException(status_code=400, detail="Per questa serata si usa il voto del mese, nella pagina del Cineforum.")
     deadline = _vote_deadline(ev)
     if not deadline or datetime.now(timezone.utc) >= deadline:
         raise HTTPException(status_code=400, detail="Il voto per questa serata è chiuso.")
