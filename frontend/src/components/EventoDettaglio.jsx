@@ -232,12 +232,18 @@ export const EventoDettaglio = () => {
     }
   };
 
-  // Chi arriva con un'ancora (es. #prenota) va a quel punto: l'evento si carica dopo la pagina
+  // Chi arriva con un'ancora (es. #prenota) va a quel punto: il contenuto compare solo a caricamento finito
   const eventId = event?.id;
   useEffect(() => {
-    if (!eventId || !window.location.hash) return;
-    document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-  }, [eventId]);
+    if (loading || !eventId || !window.location.hash) return undefined;
+    let alive = true;
+    const id = window.location.hash.slice(1);
+    // Si aspettano i caratteri e l'impaginazione: uno scorrimento avviato subito verrebbe interrotto
+    Promise.all([document.fonts?.ready, new Promise((r) => setTimeout(r, 200))]).then(() => {
+      if (alive) document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
+    });
+    return () => { alive = false; };
+  }, [eventId, loading]);
 
   const submitWaitlist = async (e) => {
     e.preventDefault();
