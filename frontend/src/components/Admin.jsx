@@ -2778,74 +2778,159 @@ const countryLabel = (code, fallback) => {
   } catch { return fallback || code; }
 };
 
+// Arrotonda il massimo dell'asse a un numero "tondo" (1, 2, 5 × 10^n)
+const niceMax = (v) => {
+  if (v <= 5) return 5;
+  const pow = Math.pow(10, Math.floor(Math.log10(v)));
+  return [1, 2, 5, 10].map(m => m * pow).find(m => m >= v);
+};
+
+const fmtVisitDay = (iso, opts = { day: "numeric", month: "short" }) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { ...opts, timeZone: "UTC" });
+
+const VisitorStat = ({ label, value, note }) => (
+  <div className="rounded-xl bg-tv-cream/60 px-3 py-2.5 min-w-0">
+    <div className="text-xs font-bold text-tv-green-deep/60 truncate">{label}</div>
+    <div className="mt-0.5 font-display font-black text-2xl leading-none text-tv-green-deep">{value}</div>
+    <div className="mt-1 text-xs text-tv-green-deep/50 truncate">{note || " "}</div>
+  </div>
+);
+
 const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
   const [view, setView] = useState(30);
-  const shown = (visitorStats || []).slice(-view);
-  const shownMax = Math.max(...shown.map(d => d.visitors), 1);
-  const totalShown = shown.reduce((s, d) => s + d.visitors, 0);
-  const avgShown = shown.length > 0 ? Math.round(totalShown / shown.length) : 0;
-  const geoRows = (visitorGeo || []).slice(0, 10);
+  const loaded = Array.isArray(visitorStats);
+
+  // Serie continua giorno per giorno (i giorni senza visite valgono 0), in UTC come sul server
+  const byDate = Object.fromEntries((visitorStats || []).map(d => [d.date, d.visitors]));
+  const now = new Date();
+  const dayAt = (i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)).toISOString().slice(0, 10);
+  const shown = Array.from({ length: view }, (_, i) => {
+    const date = dayAt(view - 1 - i);
+    return { date, visitors: byDate[date] || 0 };
+  });
+  const todayKey = dayAt(0);
+  const total = shown.reduce((s, d) => s + d.visitors, 0);
+  const avg = Math.round(total / view);
+  const best = shown.reduce((b, d) => (d.visitors > b.visitors ? d : b), shown[0]);
+  const axisMax = niceMax(Math.max(...shown.map(d => d.visitors), 1));
+
+  // Confronto con il periodo precedente di pari durata (i dati coprono 90 giorni)
+  const prevTotal = view * 2 <= 90
+    ? Array.from({ length: view }, (_, i) => byDate[dayAt(view + i)] || 0).reduce((s, v) => s + v, 0)
+    : 0;
+  const delta = prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
+
+  const geoRows = (visitorGeo || []).slice(0, 6);
   const geoMax = geoRows[0]?.count || 1;
+  const xTicks = [shown[0], shown[Math.floor((view - 1) / 2)], shown[view - 1]];
 
   return (
-    <div className="mb-4 bg-white rounded-xl border border-tv-green-deep/10 px-3 py-2">
-      {/* Riga unica: badge + sparkline + stats + periodo */}
-      <div className="flex items-center gap-2 flex-wrap">
+    <section className="mb-6 bg-white rounded-2xl border border-tv-green-deep/10 p-4 md:p-5" data-testid="admin-visitors">
+      <div className="flex items-center gap-3 flex-wrap mb-4">
+        <h3 className="font-display font-black text-base text-tv-green-deep">Visite al sito</h3>
         {activeUsers !== null && (
-          <div className="inline-flex items-center gap-1.5 bg-tv-green/10 rounded-lg px-2 py-0.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-tv-green animate-pulse flex-shrink-0" />
+          <div className="inline-flex items-center gap-1.5 bg-tv-green/10 rounded-full px-2.5 py-1">
+            <span className={`w-2 h-2 rounded-full flex-shrink-0 ${activeUsers > 0 ? "bg-tv-green animate-pulse" : "bg-tv-green-deep/25"}`} />
             <span className="text-xs font-bold text-tv-green-deep">
-              {activeUsers === 0 ? "Nessun visitatore ora" : `${activeUsers} online ora`}
+              {activeUsers === 0 ? "Nessuno online ora" : `${activeUsers} online ora`}
             </span>
           </div>
         )}
-        {shown.length > 0 && (
-          <>
-            <span className="text-xs text-tv-green-deep/60">{totalShown} visite in {view} giorni · {avgShown} al giorno</span>
-            {/* Sparkline inline */}
-            <div className="flex items-end gap-px h-5 flex-1 min-w-0 max-w-[180px]">
-              {shown.map(d => {
-                const h = Math.max(1, Math.round((d.visitors / shownMax) * 18));
-                const label = new Date(d.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
-                return (
-                  <div key={d.date} className="flex-1 flex flex-col items-center justify-end group relative">
-                    <div className="absolute bottom-full mb-1 bg-tv-green-deep text-tv-cream text-[9px] font-bold px-1.5 py-0.5 rounded-md opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-10">
-                      {label}: {d.visitors}
-                    </div>
-                    <div style={{ height: `${h}px` }} className="w-full rounded-sm bg-tv-green/50 hover:bg-tv-green transition-colors cursor-default" />
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-        <div className="ml-auto flex items-center gap-0.5">
+        <div className="ml-auto flex items-center gap-0.5 bg-tv-cream/70 rounded-full p-0.5" role="group" aria-label="Periodo">
           {[7, 30, 90].map(w => (
-            <button key={w} onClick={() => setView(w)}
-              className={`px-2 py-0.5 rounded-full text-xs font-bold transition-colors ${view === w ? "bg-tv-green-deep text-tv-cream" : "text-tv-green-deep/50 hover:text-tv-green-deep"}`}>
-              {w}g
+            <button key={w} onClick={() => setView(w)} aria-pressed={view === w}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${view === w ? "bg-tv-green-deep text-tv-cream" : "text-tv-green-deep/60 hover:text-tv-green-deep"}`}>
+              {w} giorni
             </button>
           ))}
         </div>
       </div>
 
-      {/* Geo: 2 colonne compatte */}
-      {geoRows.length > 0 && (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 mt-1.5">
-          {geoRows.slice(0, 6).map((r, i) => (
-            <div key={i} className="flex items-center gap-1.5 text-xs">
-              {r.country_code && (
-                <img src={FLAG_URL(r.country_code)} alt={r.country} className="w-3 h-2 rounded-sm object-cover flex-shrink-0" />
-              )}
-              <span className="text-tv-green-deep/60 truncate flex-1">
-                {[r.city, r.region].filter(Boolean).join(", ") || countryLabel(r.country_code, r.country)}
-              </span>
-              <span className="font-bold text-tv-green-deep flex-shrink-0">{r.count}</span>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 min-w-0">
+          <div className="grid grid-cols-3 gap-2 mb-4">
+            <VisitorStat
+              label="Visite"
+              value={loaded ? total.toLocaleString("it-IT") : "—"}
+              note={delta === null ? `ultimi ${view} giorni` : `${delta > 0 ? "▲ +" : delta < 0 ? "▼ " : ""}${delta}% sui ${view} giorni prima`}
+            />
+            <VisitorStat label="Media al giorno" value={loaded ? avg.toLocaleString("it-IT") : "—"} note={`ultimi ${view} giorni`} />
+            <VisitorStat
+              label="Giorno migliore"
+              value={loaded && best.visitors > 0 ? best.visitors.toLocaleString("it-IT") : "—"}
+              note={loaded && best.visitors > 0 ? fmtVisitDay(best.date, { weekday: "short", day: "numeric", month: "short" }) : ""}
+            />
+          </div>
+
+          {/* Grafico: una barra per giorno, asse unico */}
+          <div className="flex gap-2">
+            <div className="flex flex-col justify-between text-[11px] text-tv-green-deep/50 text-right h-32 w-7 flex-shrink-0 -my-1.5 tabular-nums">
+              <span>{axisMax}</span>
+              <span>{axisMax / 2}</span>
+              <span>0</span>
             </div>
-          ))}
+            <div className="flex-1 min-w-0">
+              <div className="relative h-32">
+                {[0, 50, 100].map(p => (
+                  <div key={p} style={{ bottom: `${p}%` }} className={`absolute inset-x-0 border-t ${p === 0 ? "border-tv-green-deep/20" : "border-tv-green-deep/10 border-dashed"}`} />
+                ))}
+                <div className={`absolute inset-0 flex items-end ${view > 30 ? "gap-px" : "gap-[2px]"}`}>
+                  {shown.map((d, i) => {
+                    const isToday = d.date === todayKey;
+                    const tipSide = i < view / 3 ? "left-0" : i > (view * 2) / 3 ? "right-0" : "left-1/2 -translate-x-1/2";
+                    return (
+                      <div key={d.date} className="group relative flex-1 h-full flex items-end">
+                        <div
+                          style={{ height: `${(d.visitors / axisMax) * 100}%`, minHeight: d.visitors > 0 ? 2 : 0 }}
+                          className={`w-full rounded-t-[4px] transition-colors ${isToday ? "bg-tv-green/45" : "bg-tv-green"} group-hover:bg-tv-green-deep`}
+                        />
+                        <div className={`absolute bottom-full mb-1 ${tipSide} bg-tv-green-deep text-tv-cream text-xs px-2 py-1 rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-10 shadow-lg`}>
+                          <span className="capitalize">{fmtVisitDay(d.date, { weekday: "short", day: "numeric", month: "short" })}</span>
+                          {" · "}<strong>{d.visitors}</strong> {d.visitors === 1 ? "visita" : "visite"}{isToday ? " (oggi, finora)" : ""}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {loaded && total === 0 && (
+                  <div className="absolute inset-0 flex items-center justify-center text-sm text-tv-green-deep/40">Nessuna visita registrata nel periodo</div>
+                )}
+              </div>
+              <div className="flex justify-between mt-1.5 text-[11px] text-tv-green-deep/50">
+                {xTicks.map((d, i) => <span key={i}>{i === 2 ? "oggi" : fmtVisitDay(d.date)}</span>)}
+              </div>
+            </div>
+          </div>
         </div>
-      )}
-    </div>
+
+        {/* Provenienza */}
+        <div className="min-w-0 lg:border-l lg:border-tv-green-deep/10 lg:pl-5">
+          <div className="text-xs font-bold text-tv-green-deep/60 mb-3">Da dove arrivano · ultimi 30 giorni</div>
+          {geoRows.length === 0 ? (
+            <div className="text-sm text-tv-green-deep/40 py-4">Nessun dato di provenienza</div>
+          ) : (
+            <div className="space-y-2.5">
+              {geoRows.map((r, i) => (
+                <div key={i}>
+                  <div className="flex items-center gap-2 text-xs mb-1">
+                    {r.country_code && (
+                      <img src={FLAG_URL(r.country_code)} alt="" title={countryLabel(r.country_code, r.country)} className="w-4 h-3 rounded-sm object-cover flex-shrink-0" />
+                    )}
+                    <span className="text-tv-green-deep font-semibold truncate flex-1">
+                      {r.city || countryLabel(r.country_code, r.country)}
+                    </span>
+                    <span className="font-black text-tv-green-deep flex-shrink-0 tabular-nums">{r.count}</span>
+                  </div>
+                  <div className="h-1.5 bg-tv-green-deep/10 rounded-full overflow-hidden">
+                    <div style={{ width: `${(r.count / geoMax) * 100}%` }} className="h-full bg-tv-green rounded-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   );
 };
 
@@ -2892,6 +2977,7 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
     {
       groupKey: "sito", label: "Sito e dati",
       sections: [
+        { key: "donations", label: "Donazioni",    icon: Heart,        iconBg: "bg-tv-bordeaux/10", iconColor: "text-tv-bordeaux" },
         { key: "projects", label: "Progetti",       icon: FolderKanban, iconBg: "bg-tv-orange/20", iconColor: "text-tv-orange" },
         { key: "privacy",  label: "Privacy e dati", icon: ShieldCheck,  iconBg: "bg-tv-green/20",  iconColor: "text-tv-green" },
       ],
@@ -2929,19 +3015,6 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
                   </div>
                 </button>
               ))}
-              {/* Donazioni standalone card */}
-              {group.groupKey === "clubs" && (
-                <button
-                  onClick={() => onNavigate("donations")}
-                  className="bg-white rounded-xl p-2 border border-tv-green-deep/10 text-left transition-all hover:shadow-sm hover:-translate-y-0.5 flex items-center gap-2"
-                  style={{ gridColumn: "span 1" }}
-                >
-                  <div className="w-7 h-7 rounded-lg bg-tv-bordeaux/10 flex items-center justify-center flex-shrink-0">
-                    <Heart size={14} className="text-tv-bordeaux" />
-                  </div>
-                  <div className="font-bold text-sm text-tv-green-deep leading-tight">Donazioni</div>
-                </button>
-              )}
             </div>
           </div>
         ))}
