@@ -2794,14 +2794,14 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
         {activeUsers !== null && (
           <div className="inline-flex items-center gap-1.5 bg-tv-green/10 rounded-lg px-2 py-0.5">
             <span className="w-1.5 h-1.5 rounded-full bg-tv-green animate-pulse flex-shrink-0" />
-            <span className="text-[11px] font-bold text-tv-green-deep">
-              {activeUsers === 0 ? "Nessun visitatore ora" : activeUsers === 1 ? "1 ora" : `${activeUsers} ora`}
+            <span className="text-xs font-bold text-tv-green-deep">
+              {activeUsers === 0 ? "Nessun visitatore ora" : `${activeUsers} online ora`}
             </span>
           </div>
         )}
         {shown.length > 0 && (
           <>
-            <span className="text-[10px] text-tv-green-deep/40">{totalShown} sessioni · {avgShown}/g</span>
+            <span className="text-xs text-tv-green-deep/60">{totalShown} visite in {view} giorni · {avgShown} al giorno</span>
             {/* Sparkline inline */}
             <div className="flex items-end gap-px h-5 flex-1 min-w-0 max-w-[180px]">
               {shown.map(d => {
@@ -2822,7 +2822,7 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
         <div className="ml-auto flex items-center gap-0.5">
           {[7, 30, 90].map(w => (
             <button key={w} onClick={() => setView(w)}
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold transition-colors ${view === w ? "bg-tv-green-deep text-tv-cream" : "text-tv-green-deep/40 hover:text-tv-green-deep"}`}>
+              className={`px-2 py-0.5 rounded-full text-xs font-bold transition-colors ${view === w ? "bg-tv-green-deep text-tv-cream" : "text-tv-green-deep/50 hover:text-tv-green-deep"}`}>
               {w}g
             </button>
           ))}
@@ -2833,7 +2833,7 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
       {geoRows.length > 0 && (
         <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 mt-1.5">
           {geoRows.slice(0, 6).map((r, i) => (
-            <div key={i} className="flex items-center gap-1 text-[10px]">
+            <div key={i} className="flex items-center gap-1.5 text-xs">
               {r.country_code && (
                 <img src={FLAG_URL(r.country_code)} alt={r.country} className="w-3 h-2 rounded-sm object-cover flex-shrink-0" />
               )}
@@ -2848,6 +2848,8 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
     </div>
   );
 };
+
+const HOME_EVENTS_SHOWN = 5;
 
 const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo }) => {
   const upcomingEvents = data.events.filter(e => !isPast(e.date)).length;
@@ -2872,7 +2874,9 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
     {
       groupKey: "community", label: "Community",
       sections: [
-        { key: "libro-soci", label: "Registro Soci", icon: IdCard,        badge: numberedMembers,  badgeLabel: "soci",      iconBg: "bg-tv-green/20",    iconColor: "text-tv-green",    alert: pendingRegBadge > 0 },
+        pendingRegBadge > 0
+          ? { key: "libro-soci", label: "Registro Soci", icon: IdCard, badge: pendingRegBadge, badgeLabel: "in attesa", sub: `${numberedMembers} soci`, iconBg: "bg-tv-green/20", iconColor: "text-tv-green", alert: true }
+          : { key: "libro-soci", label: "Registro Soci", icon: IdCard, badge: numberedMembers, badgeLabel: "soci", iconBg: "bg-tv-green/20", iconColor: "text-tv-green" },
         { key: "contacts",   label: "Messaggi",       icon: MessageSquare, badge: unreadContacts,   badgeLabel: "ricevuti",  iconBg: "bg-amber-100",      iconColor: "text-amber-600",   alert: unreadContacts > 0 },
         { key: "missions",   label: "Missioni",        icon: Trophy,                                                         iconBg: "bg-amber-100",      iconColor: "text-amber-600" },
       ],
@@ -2902,7 +2906,7 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
       <div className="space-y-4 mb-6">
         {sectionGroups.map(group => (
           <div key={group.groupKey}>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-tv-green-deep/40 mb-2">{group.label}</div>
+            <div className="text-xs font-bold uppercase tracking-widest text-tv-green-deep/50 mb-2">{group.label}</div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
               {group.sections.map(sec => (
                 <button
@@ -2914,11 +2918,12 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
                     <sec.icon size={14} className={sec.iconColor} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-bold text-[13px] text-tv-green-deep leading-tight truncate">{sec.label}</div>
+                    <div className="font-bold text-sm text-tv-green-deep leading-tight truncate">{sec.label}</div>
                     {sec.badge !== undefined && (
-                      <div className={`font-display font-black text-base leading-none ${sec.alert ? "text-tv-orange" : "text-tv-green-deep/80"}`}>
+                      <div className={`mt-0.5 font-display font-black text-base leading-none truncate ${sec.alert ? "text-tv-orange" : "text-tv-green-deep/80"}`}>
                         {sec.badge}
-                        {sec.badgeLabel && <span className="text-[9px] font-bold text-tv-green-deep/30 ml-0.5">{sec.badgeLabel}</span>}
+                        {sec.badgeLabel && <span className={`font-sans text-xs font-bold ml-1 ${sec.alert ? "text-tv-orange" : "text-tv-green-deep/50"}`}>{sec.badgeLabel}</span>}
+                        {sec.sub && <span className="font-sans text-xs font-semibold text-tv-green-deep/50 ml-1">· {sec.sub}</span>}
                       </div>
                     )}
                   </div>
@@ -2934,7 +2939,7 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
                   <div className="w-7 h-7 rounded-lg bg-tv-bordeaux/10 flex items-center justify-center flex-shrink-0">
                     <Heart size={14} className="text-tv-bordeaux" />
                   </div>
-                  <div className="font-bold text-[13px] text-tv-green-deep leading-tight">Donazioni</div>
+                  <div className="font-bold text-sm text-tv-green-deep leading-tight">Donazioni</div>
                 </button>
               )}
             </div>
@@ -2947,13 +2952,21 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
         {/* Prossimi eventi */}
         <div className="bg-white rounded-2xl border border-tv-green-deep/10 overflow-hidden">
           <div className="p-4 border-b border-tv-green-deep/10 flex items-center justify-between">
-            <h3 className="font-display font-black text-base text-tv-green-deep">Prossimi eventi</h3>
-            <button onClick={() => onNavigate("events")} className="text-xs font-bold text-tv-green-deep/40 hover:text-tv-green-deep">Gestisci →</button>
+            <h3 className="font-display font-black text-base text-tv-green-deep">
+              Prossimi eventi
+              {upcomingEvents > HOME_EVENTS_SHOWN && (
+                <span className="font-sans text-xs font-semibold text-tv-green-deep/50 ml-2">{HOME_EVENTS_SHOWN} di {upcomingEvents}</span>
+              )}
+            </h3>
+            <button onClick={() => onNavigate("events")} className="text-xs font-bold text-tv-green-deep/50 hover:text-tv-green-deep">Gestisci →</button>
           </div>
           <div className="divide-y divide-tv-green-deep/5">
-            {data.events.filter(e => !isPast(e.date)).slice(0, 4).map(ev => {
-              const totalBooked = data["event-signups"].filter(s => s.event_id === ev.id).reduce((s, r) => s + (r.num_persone || 1), 0);
-              const fillPct = ev.spots > 0 ? Math.max(0, Math.min(100, (totalBooked / (totalBooked + ev.spots)) * 100)) : 100;
+            {data.events.filter(e => !isPast(e.date)).slice(0, HOME_EVENTS_SHOWN).map(ev => {
+              const evSignups = data["event-signups"].filter(s => s.event_id === ev.id && !s.is_waitlist);
+              const confirmedPpl = evSignups.filter(s => s.confirmed).reduce((n, s) => n + (s.num_persone || 1), 0);
+              const toConfirm = evSignups.filter(s => !s.confirmed).length;
+              const maxPpl = ev.max_participants ?? ((ev.spots ?? 0) + confirmedPpl);
+              const fillPct = maxPpl > 0 ? Math.max(0, Math.min(100, (confirmedPpl / maxPpl) * 100)) : 100;
               return (
                 <div key={ev.id} className="p-3">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -2961,7 +2974,16 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
                       <div className="font-bold text-sm text-tv-green-deep leading-tight truncate">{ev.title}</div>
                       <div className="text-xs text-tv-green-deep/50">{new Date(ev.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" })} · {ev.time}</div>
                     </div>
-                    <span className="text-xs font-bold text-tv-green-deep/50 shrink-0">{ev.spots} liberi</span>
+                    <div className="shrink-0 text-right">
+                      <div className="text-xs font-bold text-tv-green-deep/70">
+                        {confirmedPpl}/{maxPpl} <span className="font-semibold text-tv-green-deep/50">confermati</span>
+                      </div>
+                      {toConfirm > 0 && (
+                        <button onClick={() => onNavigate("event-signups")} className="text-xs font-bold text-tv-orange hover:underline">
+                          {toConfirm} da confermare →
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="h-1 bg-tv-green-deep/10 rounded-full overflow-hidden">
                     <div style={{ width: `${fillPct}%` }} className={`h-full rounded-full ${fillPct >= 90 ? "bg-tv-bordeaux" : fillPct >= 60 ? "bg-tv-orange" : "bg-tv-green"}`} />
@@ -2977,24 +2999,37 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
 
         {/* Partecipazione per evento */}
         <div className="bg-white rounded-2xl border border-tv-green-deep/10 p-4">
-          <h3 className="font-display font-black text-base text-tv-green-deep mb-4">Partecipazione per evento</h3>
+          <h3 className="font-display font-black text-base text-tv-green-deep">Partecipazione per mese</h3>
+          <p className="text-xs text-tv-green-deep/50 mb-4">Persone confermate agli eventi degli ultimi 6 mesi</p>
           {(() => {
-            const eventTitleById = Object.fromEntries(data.events.map(e => [e.id, e.title]));
-            const byEvent = {};
-            data["event-signups"].filter(s => eventTitleById[s.event_id]).forEach(s => {
-              const k = eventTitleById[s.event_id];
-              byEvent[k] = (byEvent[k] || 0) + (s.num_persone || 1);
+            // Ultimi 6 mesi, il più recente in alto: persone confermate per mese dell'evento
+            const now = new Date();
+            const months = Array.from({ length: 6 }, (_, i) => {
+              const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+              return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: d.toLocaleDateString("it-IT", { month: "long", year: "numeric" }), current: i === 0, people: 0, events: 0 };
             });
-            const sorted = Object.entries(byEvent).sort((a, b) => b[1] - a[1]).slice(0, 5);
-            const max = sorted[0]?.[1] || 1;
-            return sorted.length === 0 ? (
+            const byKey = Object.fromEntries(months.map(m => [m.key, m]));
+            const monthOfEvent = {};
+            data.events.forEach(e => {
+              const m = byKey[String(e.date || "").slice(0, 7)];
+              if (m) { m.events += 1; monthOfEvent[e.id] = m; }
+            });
+            data["event-signups"].forEach(s => {
+              const m = monthOfEvent[s.event_id];
+              if (m && s.confirmed && !s.is_waitlist) m.people += (s.num_persone || 1);
+            });
+            const max = Math.max(...months.map(m => m.people), 1);
+            return months.every(m => m.events === 0) ? (
               <div className="text-tv-green-deep/40 text-sm text-center py-6">Nessun dato disponibile</div>
             ) : (
               <div className="space-y-3">
-                {sorted.map(([title, count]) => (
-                  <div key={title}>
+                {months.map(({ key, label, current, people: count, events: evCount }) => (
+                  <div key={key}>
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-tv-green-deep font-semibold truncate flex-1 mr-3" title={title}>{title.length > 28 ? title.slice(0, 28) + "…" : title}</span>
+                      <span className="text-tv-green-deep font-semibold truncate flex-1 mr-3 first-letter:uppercase">
+                        {label}
+                        <span className="font-normal text-tv-green-deep/50"> · {evCount} {evCount === 1 ? "evento" : "eventi"}{current ? " · in corso" : ""}</span>
+                      </span>
                       <span className="font-black text-tv-green-deep shrink-0">{count}</span>
                     </div>
                     <div className="h-2 bg-tv-green-deep/10 rounded-full overflow-hidden">
