@@ -2789,10 +2789,10 @@ const fmtVisitDay = (iso, opts = { day: "numeric", month: "short" }) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("it-IT", { ...opts, timeZone: "UTC" });
 
 const VisitorStat = ({ label, value, note }) => (
-  <div className="rounded-xl bg-tv-cream/60 px-3 py-2.5 min-w-0">
-    <div className="text-xs font-bold text-tv-green-deep/60 truncate">{label}</div>
+  <div className="rounded-xl bg-tv-cream/60 px-2.5 sm:px-3 py-2.5 min-w-0">
+    <div className="text-xs font-bold text-tv-green-deep/60">{label}</div>
     <div className="mt-0.5 font-display font-black text-2xl leading-none text-tv-green-deep">{value}</div>
-    <div className="mt-1 text-xs text-tv-green-deep/50 truncate">{note || " "}</div>
+    <div className="mt-1 text-xs leading-tight text-tv-green-deep/50">{note || " "}</div>
   </div>
 );
 
@@ -2820,7 +2820,15 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
     : 0;
   const delta = prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 100) : null;
 
-  const geoRows = (visitorGeo || []).slice(0, 6);
+  // La stessa città può arrivare più volte (regione scritta in modi diversi): si somma per città
+  const geoByPlace = {};
+  (visitorGeo || []).forEach(r => {
+    const name = r.city || countryLabel(r.country_code, r.country) || "";
+    const k = `${r.country_code || ""}|${name.toLowerCase()}`;
+    if (!geoByPlace[k]) geoByPlace[k] = { name, country: r.country, country_code: r.country_code, count: 0 };
+    geoByPlace[k].count += r.count;
+  });
+  const geoRows = Object.values(geoByPlace).sort((a, b) => b.count - a.count).slice(0, 6);
   const geoMax = geoRows[0]?.count || 1;
   const xTicks = [shown[0], shown[Math.floor((view - 1) / 2)], shown[view - 1]];
 
@@ -2852,27 +2860,24 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
             <VisitorStat
               label="Visite"
               value={loaded ? total.toLocaleString("it-IT") : "—"}
-              note={delta === null ? `ultimi ${view} giorni` : `${delta > 0 ? "▲ +" : delta < 0 ? "▼ " : ""}${delta}% sui ${view} giorni prima`}
+              note={delta === null ? `in ${view} giorni` : `${delta > 0 ? "▲ +" : delta < 0 ? "▼ " : ""}${delta}% sul periodo prima`}
             />
-            <VisitorStat label="Media al giorno" value={loaded ? avg.toLocaleString("it-IT") : "—"} note={`ultimi ${view} giorni`} />
+            <VisitorStat label="Al giorno" value={loaded ? avg.toLocaleString("it-IT") : "—"} note="in media" />
             <VisitorStat
-              label="Giorno migliore"
+              label="Record"
               value={loaded && best.visitors > 0 ? best.visitors.toLocaleString("it-IT") : "—"}
               note={loaded && best.visitors > 0 ? fmtVisitDay(best.date, { weekday: "short", day: "numeric", month: "short" }) : ""}
             />
           </div>
 
           {/* Grafico: una barra per giorno, asse unico */}
-          <div className="flex gap-2">
-            <div className="flex flex-col justify-between text-[11px] text-tv-green-deep/50 text-right h-32 w-7 flex-shrink-0 -my-1.5 tabular-nums">
-              <span>{axisMax}</span>
-              <span>{axisMax / 2}</span>
-              <span>0</span>
-            </div>
-            <div className="flex-1 min-w-0">
+          <div className="pl-9 pt-2">
+            <div className="min-w-0">
               <div className="relative h-32">
                 {[0, 50, 100].map(p => (
-                  <div key={p} style={{ bottom: `${p}%` }} className={`absolute inset-x-0 border-t ${p === 0 ? "border-tv-green-deep/20" : "border-tv-green-deep/10 border-dashed"}`} />
+                  <div key={p} style={{ bottom: `${p}%` }} className={`absolute inset-x-0 border-t ${p === 0 ? "border-tv-green-deep/20" : "border-tv-green-deep/10 border-dashed"}`}>
+                    <span className="absolute right-full mr-2 -translate-y-1/2 text-[11px] leading-none text-tv-green-deep/50 tabular-nums">{(axisMax * p) / 100}</span>
+                  </div>
                 ))}
                 <div className={`absolute inset-0 flex items-end ${view > 30 ? "gap-px" : "gap-[2px]"}`}>
                   {shown.map((d, i) => {
@@ -2917,7 +2922,7 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
                       <img src={FLAG_URL(r.country_code)} alt="" title={countryLabel(r.country_code, r.country)} className="w-4 h-3 rounded-sm object-cover flex-shrink-0" />
                     )}
                     <span className="text-tv-green-deep font-semibold truncate flex-1">
-                      {r.city || countryLabel(r.country_code, r.country)}
+                      {r.name}
                     </span>
                     <span className="font-black text-tv-green-deep flex-shrink-0 tabular-nums">{r.count}</span>
                   </div>
@@ -3004,7 +3009,7 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
                     <sec.icon size={14} className={sec.iconColor} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-bold text-sm text-tv-green-deep leading-tight truncate">{sec.label}</div>
+                    <div className="font-bold text-sm text-tv-green-deep leading-tight">{sec.label}</div>
                     {sec.badge !== undefined && (
                       <div className={`mt-0.5 font-display font-black text-base leading-none truncate ${sec.alert ? "text-tv-orange" : "text-tv-green-deep/80"}`}>
                         {sec.badge}
