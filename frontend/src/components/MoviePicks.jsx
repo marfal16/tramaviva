@@ -8,6 +8,7 @@ import { getAllBookingTokens, getBookingToken, onBookingChange, takeBookingFromU
 import { recaptchaHeaders, useRecaptcha, antiSpamMessage } from "../lib/recaptcha";
 import { FILM_GENRES } from "../lib/films";
 import CoverSearchWidget from "./CoverSearchWidget";
+import CatalogTitleInput from "./CatalogTitleInput";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 export const moviePath = (slug) => `/cineforum/film/${slug}`;
@@ -112,6 +113,17 @@ const AddMovieForm = ({ initialTitle, authHeaders, onCreated, onCancel }) => {
   const [f, setF] = useState({ title: initialTitle, director: "", year: "", genre: "", cover_url: "", description: "", trailer_url: "" });
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  // film scelto da TMDB: riempie i campi, tenendo quelli che TMDB non conosce
+  const pickFromCatalog = (d) => setF((x) => ({
+    ...x,
+    title: d.title || x.title,
+    director: d.director || x.director,
+    year: d.year || x.year,
+    genre: FILM_GENRES.includes(d.genre) ? d.genre : x.genre,
+    cover_url: d.cover_url || x.cover_url,
+    description: d.description || x.description,
+    trailer_url: d.trailer_url || x.trailer_url,
+  }));
   const field = "w-full px-4 py-2.5 rounded-2xl bg-white border border-tv-green-deep/15 text-sm text-tv-green-deep focus:outline-none focus:ring-2 focus:ring-tv-sky";
   const label = "block text-xs font-bold text-tv-green-deep mb-1";
   const submit = async (e) => {
@@ -140,7 +152,11 @@ const AddMovieForm = ({ initialTitle, authHeaders, onCreated, onCancel }) => {
         <button type="button" onClick={onCancel} aria-label="Annulla" className="p-1.5 rounded-full text-tv-green-deep/50 hover:bg-tv-green-deep/5"><X size={15} aria-hidden="true" /></button>
       </div>
       <div className="grid sm:grid-cols-2 gap-3">
-        <label><span className={label}>Titolo *</span><input className={field} value={f.title} onChange={(e) => set("title", e.target.value)} required /></label>
+        <div className="sm:col-span-2">
+          <label htmlFor="add-movie-title" className={label}>Titolo *</label>
+          <CatalogTitleInput id="add-movie-title" type="movie" className={field} required searchNow
+            value={f.title} onChange={(v) => set("title", v)} onPick={pickFromCatalog} />
+        </div>
         <label><span className={label}>Regista *</span><input className={field} value={f.director} onChange={(e) => set("director", e.target.value)} required /></label>
       </div>
       <div className="grid grid-cols-[110px_1fr] gap-3">

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Film, Calendar, ArrowRight, Star, Plus, ThumbsUp, X, Lock, Play, ExternalLink, Send, MessageCircle } from "lucide-react";
 import { AvgStars } from "./LibroDettaglio";
 import CoverSearchWidget from "./CoverSearchWidget";
+import CatalogTitleInput from "./CatalogTitleInput";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const WHATSAPP_CINEFORUM = "https://chat.whatsapp.com/IXeTAXUIfdK54NiJEaO7Pt";
@@ -479,6 +480,19 @@ const ProposalForm = ({ currentMonth, onSubmit, onClose, initialData }) => {
     setPastProposals(null);
   };
 
+  // Film scelto da TMDB: riempie i campi, tenendo quelli che TMDB non conosce
+  const pickFromCatalog = (d) => {
+    setForm(f => ({
+      ...f,
+      title: d.title || f.title,
+      director: d.director || f.director,
+      genre: FILM_GENRES.includes(d.genre) ? d.genre : f.genre,
+      cover_url: d.cover_url || f.cover_url,
+      description: d.description || f.description,
+      trailer_url: d.trailer_url || f.trailer_url,
+    }));
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     if (!form.title.trim() || !form.director.trim()) return;
@@ -551,31 +565,35 @@ const ProposalForm = ({ currentMonth, onSubmit, onClose, initialData }) => {
               </div>
             )}
           </div>
+          <div>
+            <label htmlFor="film-proposal-title" className={labelClass}>Titolo film *</label>
+            <CatalogTitleInput id="film-proposal-title" type="movie" className={fieldClass} required
+              value={form.title} onChange={(v) => set("title", v)} onPick={pickFromCatalog} />
+          </div>
           <div className="grid sm:grid-cols-2 gap-4">
-            <label>
-              <div className={labelClass}>Titolo film *</div>
-              <input className={fieldClass} value={form.title} onChange={(e) => set("title", e.target.value)} required />
-            </label>
             <label>
               <div className={labelClass}>Regista *</div>
               <input className={fieldClass} value={form.director} onChange={(e) => set("director", e.target.value)} required />
             </label>
+            <label>
+              <div className={labelClass}>Genere</div>
+              <select className={fieldClass} value={form.genre} onChange={(e) => set("genre", e.target.value)}>
+                <option value="">— Seleziona un genere —</option>
+                {FILM_GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </label>
           </div>
           <label>
-            <div className={labelClass}>Genere</div>
-            <select className={fieldClass} value={form.genre} onChange={(e) => set("genre", e.target.value)}>
-              <option value="">— Seleziona un genere —</option>
-              {FILM_GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-            </select>
-          </label>
-          <label>
             <div className={labelClass}>URL locandina (opzionale)</div>
-            <input className={fieldClass} value={form.cover_url} onChange={(e) => set("cover_url", e.target.value)} placeholder="https://..." />
+            <div className="flex items-center gap-3">
+              {form.cover_url && <img src={form.cover_url} alt="" className="w-12 h-[4.5rem] object-cover rounded-lg shrink-0 bg-white" />}
+              <input className={fieldClass} value={form.cover_url} onChange={(e) => set("cover_url", e.target.value)} placeholder="https://..." />
+            </div>
             <CoverSearchWidget defaultType="movie" onSelect={url => set("cover_url", url)} />
           </label>
           <label>
             <div className={labelClass}>Breve descrizione / trama</div>
-            <textarea className={`${fieldClass} resize-none`} rows={3} value={form.description} onChange={(e) => set("description", e.target.value)} />
+            <textarea className={`${fieldClass} resize-y`} rows={form.description.length > 250 ? 6 : 3} value={form.description} onChange={(e) => set("description", e.target.value)} />
           </label>
           <label>
             <div className={labelClass}>Trailer (URL YouTube, opzionale)</div>

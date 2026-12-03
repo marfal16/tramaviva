@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { BookOpen, Calendar, ArrowRight, Library, Star, Plus, ThumbsUp, X, Lock, RotateCcw, MessageCircle } from "lucide-react";
 import { AvgStars } from "./LibroDettaglio";
 import CoverSearchWidget from "./CoverSearchWidget";
+import CatalogTitleInput from "./CatalogTitleInput";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const WHATSAPP_COMMUNITY = "https://chat.whatsapp.com/IXeTAXUIfdK54NiJEaO7Pt";
@@ -274,6 +275,18 @@ const ProposalForm = ({ currentMonth, onSubmit, onClose, initialData }) => {
     setPastProposals(null);
   };
 
+  // Libro scelto dal catalogo: riempie i campi, tenendo quelli che il catalogo non conosce
+  const pickFromCatalog = (d) => {
+    setForm(f => ({
+      ...f,
+      title: d.title || f.title,
+      author: d.author || f.author,
+      genre: BOOK_GENRES.includes(d.genre) ? d.genre : f.genre,
+      cover_url: d.cover_url || f.cover_url,
+      description: d.description || f.description,
+    }));
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     if (!form.title.trim() || !form.author.trim()) return;
@@ -342,31 +355,35 @@ const ProposalForm = ({ currentMonth, onSubmit, onClose, initialData }) => {
               <input className={fieldClass} value={form.cognome} onChange={(e) => set("cognome", e.target.value)} placeholder="es. Rossi" required />
             </label>
           </div>
+          <div>
+            <label htmlFor="book-proposal-title" className={labelClass}>Titolo libro *</label>
+            <CatalogTitleInput id="book-proposal-title" type="book" className={fieldClass} required
+              value={form.title} onChange={(v) => set("title", v)} onPick={pickFromCatalog} />
+          </div>
           <div className="grid sm:grid-cols-2 gap-4">
-            <label>
-              <div className={labelClass}>Titolo libro *</div>
-              <input className={fieldClass} value={form.title} onChange={(e) => set("title", e.target.value)} required />
-            </label>
             <label>
               <div className={labelClass}>Autore *</div>
               <input className={fieldClass} value={form.author} onChange={(e) => set("author", e.target.value)} required />
             </label>
+            <label>
+              <div className={labelClass}>Genere</div>
+              <select className={fieldClass} value={form.genre} onChange={(e) => set("genre", e.target.value)}>
+                <option value="">— Seleziona un genere —</option>
+                {BOOK_GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </label>
           </div>
           <label>
-            <div className={labelClass}>Genere</div>
-            <select className={fieldClass} value={form.genre} onChange={(e) => set("genre", e.target.value)}>
-              <option value="">— Seleziona un genere —</option>
-              {BOOK_GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-            </select>
-          </label>
-          <label>
             <div className={labelClass}>URL copertina (opzionale)</div>
-            <input className={fieldClass} value={form.cover_url} onChange={(e) => set("cover_url", e.target.value)} placeholder="https://..." />
+            <div className="flex items-center gap-3">
+              {form.cover_url && <img src={form.cover_url} alt="" className="w-12 h-[4.5rem] object-cover rounded-lg shrink-0 bg-white" />}
+              <input className={fieldClass} value={form.cover_url} onChange={(e) => set("cover_url", e.target.value)} placeholder="https://..." />
+            </div>
             <CoverSearchWidget defaultType="book" onSelect={url => set("cover_url", url)} />
           </label>
           <label>
             <div className={labelClass}>Breve descrizione / trama</div>
-            <textarea className={`${fieldClass} resize-none`} rows={3} value={form.description} onChange={(e) => set("description", e.target.value)} />
+            <textarea className={`${fieldClass} resize-y`} rows={form.description.length > 250 ? 6 : 3} value={form.description} onChange={(e) => set("description", e.target.value)} />
           </label>
           <label>
             <div className={labelClass}>Mese di riferimento *</div>

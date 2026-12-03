@@ -22,6 +22,7 @@ import jwt as pyjwt
 # IMPORTANTE: Importiamo il servizio PDF che hai appena configurato
 from pdf_service import PDFService
 from email_service import EmailService
+import catalog_service
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -4903,6 +4904,56 @@ async def admin_delete_event_signup(signup_id: str):
 async def admin_get_events():
     docs = await db.events.find({"is_draft": {"$ne": True}}, {"_id": 0, "image_data": 0}).sort("date", 1).to_list(1000)
     return docs
+
+class CatalogDetailsRequest(BaseModel):
+    """Il risultato scelto fra quelli di /catalog/search, da completare con trama, genere e regista."""
+    type: str = "book"
+    source: str = Field(default="", max_length=20)
+    id: str = Field(default="", max_length=60)
+    title: str = Field(default="", max_length=300)
+    author: str = Field(default="", max_length=300)
+    year: str = Field(default="", max_length=10)
+    cover_url: str = Field(default="", max_length=500)
+    description: str = Field(default="", max_length=3000)
+    genre: str = Field(default="", max_length=60)
+    pages: Optional[int] = None
+
+
+@api_router.get("/catalog/search")
+async def catalog_search(q: str, type: str = "book"):
+    """Mentre il socio scrive il titolo nel modulo di proposta: libri (Open Library, Google Books) o film (TMDB)."""
+    q = (q or "").strip()[:120]
+    if len(q) < 2:
+        return {"results": []}
+    try:
+        if type == "movie":
+            results = await catalog_service.search_movies(q)
+            if results is None:
+                raise HTTPException(status_code=503, detail="Ricerca film non configurata")
+            return {"results": results}
+        return {"results": await catalog_service.search_books(q)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"Ricerca nel catalogo non riuscita ({type}, {q!r}): {e}")
+        return {"results": []}
+
+
+@api_router.post("/catalog/details")
+async def catalog_details(payload: CatalogDetailsRequest):
+    """Tutti i dati del libro o film scelto, pronti per i campi del modulo."""
+    try:
+        if payload.type == "movie":
+            data = await catalog_service.movie_details(payload.id)
+        else:
+            data = await catalog_service.book_details(payload.model_dump())
+    except Exception as e:
+        logger.warning(f"Dettagli dal catalogo non riusciti ({payload.type}, {payload.id}): {e}")
+        data = None
+    if not data:
+        raise HTTPException(status_code=404, detail="Dettagli non trovati")
+    return data
+
 
 @api_router.get("/cover-search")
 async def cover_search(q: str, type: str = "book"):
