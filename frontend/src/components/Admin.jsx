@@ -5,6 +5,7 @@ import * as XLSX from "xlsx";
 import { Logo } from "./Logo";
 import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices } from "lucide-react";
 import CoverSearchWidget from "./CoverSearchWidget";
+import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
 import ProjectsManager from "./AdminProjects";
 import BoardGamesManager from "./AdminBoardGames";
@@ -812,17 +813,19 @@ const BookEditor = ({ book, events, onSave, onClose, token }) => {
           <button onClick={onClose} className="p-2 rounded-full hover:bg-tv-green-deep/10"><X size={18} /></button>
         </div>
         <form onSubmit={submit} className="p-6 grid grid-cols-1 gap-4">
+          <div>
+            <label htmlFor="admin-book-title" className={labelClass}>Titolo *</label>
+            <CatalogTitleInput id="admin-book-title" type="book" className={fieldClass} required
+              value={form.title} onChange={v => set("title", v)}
+              onPick={d => setForm(f => fillFromCatalog(fillFromCatalog(f, d, { title: "title", author: "author" }), d,
+                { genre: "genre", cover_url: "cover_url", description: "description", pages: "pages" },
+                { genres: BOOK_GENRES, onlyEmpty: !isNew }))} />
+          </div>
           <div className="grid sm:grid-cols-2 gap-4">
-            <label>
-              <div className={labelClass}>Titolo *</div>
-              <input className={fieldClass} value={form.title} onChange={e => set("title", e.target.value)} required />
-            </label>
             <label>
               <div className={labelClass}>Autore *</div>
               <input className={fieldClass} value={form.author} onChange={e => set("author", e.target.value)} required />
             </label>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4">
             <label>
               <div className={labelClass}>Genere</div>
               <select className={fieldClass} value={form.genre || ""} onChange={e => set("genre", e.target.value)}>
@@ -830,6 +833,8 @@ const BookEditor = ({ book, events, onSave, onClose, token }) => {
                 {BOOK_GENRES.map(g => <option key={g} value={g}>{g}</option>)}
               </select>
             </label>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
             <label>
               <div className={labelClass}>Stato</div>
               <select className={fieldClass} value={form.status} onChange={e => set("status", e.target.value)}>
@@ -865,7 +870,10 @@ const BookEditor = ({ book, events, onSave, onClose, token }) => {
           </div>
           <label>
             <div className={labelClass}>URL copertina</div>
-            <input className={fieldClass} value={form.cover_url || ""} onChange={e => set("cover_url", e.target.value)} placeholder="https://..." />
+            <div className="flex items-center gap-3">
+              {form.cover_url && <img src={form.cover_url} alt="" className="w-12 h-[4.5rem] object-cover rounded-lg shrink-0 bg-white" />}
+              <input className={fieldClass} value={form.cover_url || ""} onChange={e => set("cover_url", e.target.value)} placeholder="https://..." />
+            </div>
             <CoverSearchWidget token={token} defaultType="book" onSelect={url => set("cover_url", url)} />
           </label>
           <label>
@@ -998,17 +1006,19 @@ const FilmEditor = ({ film, events, onSave, onClose, token }) => {
           <button onClick={onClose} className="p-2 rounded-full hover:bg-tv-green-deep/10"><X size={18} /></button>
         </div>
         <form onSubmit={submit} className="p-6 grid gap-4">
+          <div>
+            <label htmlFor="admin-film-title" className={labelClass}>Titolo *</label>
+            <CatalogTitleInput id="admin-film-title" type="movie" className={fieldClass} required
+              value={form.title} onChange={v => set("title", v)}
+              onPick={d => setForm(f => fillFromCatalog(fillFromCatalog(f, d, { title: "title", director: "director" }), d,
+                { genre: "genre", year: "year", duration: "runtime", cover_url: "cover_url", description: "description", trailer_url: "trailer_url" },
+                { genres: FILM_GENRES, onlyEmpty: !isNew }))} />
+          </div>
           <div className="grid sm:grid-cols-2 gap-4">
-            <label>
-              <div className={labelClass}>Titolo *</div>
-              <input className={fieldClass} value={form.title} onChange={e => set("title", e.target.value)} required />
-            </label>
             <label>
               <div className={labelClass}>Regista *</div>
               <input className={fieldClass} value={form.director} onChange={e => set("director", e.target.value)} required />
             </label>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4">
             <label>
               <div className={labelClass}>Genere</div>
               <select className={fieldClass} value={form.genre || ""} onChange={e => set("genre", e.target.value)}>
@@ -1016,6 +1026,8 @@ const FilmEditor = ({ film, events, onSave, onClose, token }) => {
                 {FILM_GENRES.map(g => <option key={g} value={g}>{g}</option>)}
               </select>
             </label>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
             <label>
               <div className={labelClass}>Stato</div>
               <select className={fieldClass} value={form.status} onChange={e => set("status", e.target.value)}>
@@ -1041,7 +1053,10 @@ const FilmEditor = ({ film, events, onSave, onClose, token }) => {
           </div>
           <label>
             <div className={labelClass}>URL locandina</div>
-            <input className={fieldClass} value={form.cover_url || ""} onChange={e => set("cover_url", e.target.value)} placeholder="https://..." />
+            <div className="flex items-center gap-3">
+              {form.cover_url && <img src={form.cover_url} alt="" className="w-12 h-[4.5rem] object-cover rounded-lg shrink-0 bg-white" />}
+              <input className={fieldClass} value={form.cover_url || ""} onChange={e => set("cover_url", e.target.value)} placeholder="https://..." />
+            </div>
             <CoverSearchWidget token={token} defaultType="movie" onSelect={url => set("cover_url", url)} />
           </label>
           <label>
@@ -1226,8 +1241,10 @@ const LoanManager = ({ books, token, onReload }) => {
           <div className="text-sm font-black text-tv-bordeaux uppercase tracking-wider">Nuovo libro</div>
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Titolo *</label>
-              <input className={fieldClass} value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="es. La montagna sei tu" required />
+              <label htmlFor="admin-library-title" className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Titolo *</label>
+              <CatalogTitleInput id="admin-library-title" type="book" className={fieldClass} required
+                value={form.title} onChange={v => setForm(f => ({ ...f, title: v }))}
+                onPick={d => setForm(f => fillFromCatalog(f, d, { title: "title", author: "author", cover_url: "cover_url" }))} />
             </div>
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Autore</label>
@@ -1236,7 +1253,10 @@ const LoanManager = ({ books, token, onReload }) => {
           </div>
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">URL copertina</label>
-            <input className={fieldClass} value={form.cover_url} onChange={e => setForm(f => ({ ...f, cover_url: e.target.value }))} placeholder="https://..." />
+            <div className="flex items-center gap-3">
+              {form.cover_url && <img src={form.cover_url} alt="" className="w-12 h-[4.5rem] object-cover rounded-lg shrink-0 bg-white" />}
+              <input className={fieldClass} value={form.cover_url} onChange={e => setForm(f => ({ ...f, cover_url: e.target.value }))} placeholder="https://..." />
+            </div>
             <CoverSearchWidget token={token} defaultType="book" onSelect={url => setForm(f => ({ ...f, cover_url: url }))} />
           </div>
           <div className="grid sm:grid-cols-2 gap-3">
@@ -2082,11 +2102,15 @@ const BookManager = ({ books, events, reviews, proposals, token, onReload }) => 
             <form onSubmit={handleAddProposal} className="rounded-2xl border border-tv-orange/20 bg-tv-orange/5 p-5 grid gap-4 mb-5">
               <div className="text-sm font-black text-tv-orange uppercase tracking-wider">Nuova proposta</div>
               <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Titolo *</label>
-                  <input className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep text-sm" value={proposalForm.title} onChange={e => setProposalForm(f => ({ ...f, title: e.target.value }))} required />
+                <div className="sm:col-span-2">
+                  <label htmlFor="admin-book-proposal-title" className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Titolo *</label>
+                  <CatalogTitleInput id="admin-book-proposal-title" type="book" required
+                    className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep text-sm"
+                    value={proposalForm.title} onChange={v => setProposalForm(f => ({ ...f, title: v }))}
+                    onPick={d => setProposalForm(f => fillFromCatalog(f, d,
+                      { title: "title", author: "author", genre: "genre", cover_url: "cover_url", description: "description" }, { genres: BOOK_GENRES }))} />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Autore *</label>
                   <input className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep text-sm" value={proposalForm.author} onChange={e => setProposalForm(f => ({ ...f, author: e.target.value }))} required />
                 </div>
@@ -2555,11 +2579,16 @@ const CineforumManager = ({ films, events, filmReviews, filmProposals, token, on
             <form onSubmit={handleAddProposal} className="rounded-2xl border border-tv-orange/20 bg-tv-orange/5 p-5 grid gap-4 mb-5">
               <div className="text-sm font-black text-tv-orange uppercase tracking-wider">Nuova proposta</div>
               <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Titolo *</label>
-                  <input className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep text-sm" value={proposalForm.title} onChange={e => setProposalForm(f => ({ ...f, title: e.target.value }))} required />
+                <div className="sm:col-span-2">
+                  <label htmlFor="admin-film-proposal-title" className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Titolo *</label>
+                  <CatalogTitleInput id="admin-film-proposal-title" type="movie" required
+                    className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep text-sm"
+                    value={proposalForm.title} onChange={v => setProposalForm(f => ({ ...f, title: v }))}
+                    onPick={d => setProposalForm(f => fillFromCatalog(f, d,
+                      { title: "title", director: "director", genre: "genre", cover_url: "cover_url", description: "description", trailer_url: "trailer_url" },
+                      { genres: FILM_GENRES }))} />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-tv-green-deep/50 mb-1">Regista *</label>
                   <input className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep text-sm" value={proposalForm.director} onChange={e => setProposalForm(f => ({ ...f, director: e.target.value }))} required />
                 </div>

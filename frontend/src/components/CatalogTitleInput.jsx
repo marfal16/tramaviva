@@ -150,4 +150,19 @@ const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, classNa
   );
 };
 
+// Copia nel modulo i dati del catalogo. fields: { campoDelModulo: campoDelCatalogo }.
+// Il genere si usa solo se è fra quelli del menu; con onlyEmpty non si tocca quel che è già scritto
+// (per modificare una scheda esistente senza perdere testi scritti a mano).
+export const fillFromCatalog = (prev, data, fields, { genres = null, onlyEmpty = false } = {}) => {
+  const next = { ...prev };
+  Object.entries(fields).forEach(([formKey, dataKey]) => {
+    let v = data?.[dataKey];
+    if (formKey === "genre" && genres && !genres.includes(v)) return;
+    if (v === undefined || v === null || v === "") return;
+    if (onlyEmpty && String(prev[formKey] ?? "").trim()) return;
+    next[formKey] = typeof v === "number" ? String(v) : v;
+  });
+  return next;
+};
+
 export default CatalogTitleInput;
