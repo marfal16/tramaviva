@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { GamePledges } from "./GamePledges";
 import { MoviePicks } from "./MoviePicks";
+import { EventPhotos } from "./EventPhotos";
 import { usesMonthlyVote } from "../lib/films";
 import { rememberBooking } from "../lib/bookings";
 import axios from "axios";
@@ -68,6 +69,9 @@ export const EventoDettaglio = () => {
   const [submittingWaitlist, setSubmittingWaitlist] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [waitlistPrivacy, setWaitlistPrivacy] = useState(false);
+  const [showNote, setShowNote] = useState(false);
+  // Sul telefono la barra "Prenota" in basso sparisce quando il modulo è in vista o già passato
+  const [bookingReached, setBookingReached] = useState(false);
   useRecaptcha();
   const [signupCount, setSignupCount] = useState(null);
 
@@ -245,6 +249,17 @@ export const EventoDettaglio = () => {
     return () => { alive = false; };
   }, [eventId, loading]);
 
+  useEffect(() => {
+    if (loading || !eventId) return undefined;
+    const el = document.getElementById("prenota");
+    if (!el || typeof IntersectionObserver === "undefined") return undefined;
+    const io = new IntersectionObserver(([entry]) => {
+      setBookingReached(entry.isIntersecting || entry.boundingClientRect.top < 0);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [eventId, loading]);
+
   const submitWaitlist = async (e) => {
     e.preventDefault();
     if (!waitlistForm.name || !waitlistForm.email) {
@@ -353,54 +368,104 @@ export const EventoDettaglio = () => {
   }
 
   const cat = categoryColor[event.category] || { bg: "bg-tv-mint", text: "text-tv-green-deep" };
+  const past = isPast(event.date);
+  const inLoco = event.contributo_note === "Da versare direttamente alla struttura";
+  const payNow = event.contributo > 0 && !inLoco;
+  const soldOut = event.spots != null && event.spots <= 0;
+  const shortDate = (() => {
+    try {
+      return new Date(event.date).toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+    } catch { return ""; }
+  })();
+  const whenShort = `${shortDate}${event.time ? ` · ${event.time}` : ""}`;
+  const shareText = `${event.title} · ${whenShort}${event.location ? ` · ${event.location}` : ""}`;
+  const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const nativeShare = async () => {
+    try { await navigator.share({ title: event.title, text: shareText, url: shareUrl }); } catch {}
+  };
+  const showStickyCta = !past && !done && !doneParziale && !doneWaitlist;
+  const goToBooking = (e) => {
+    e.preventDefault();
+    document.getElementById("prenota")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const urgency = soldOut
+    ? "Sold out · lista d'attesa aperta"
+    : event.spots === 1
+      ? "⚡ Ultimo posto!"
+      : event.spots != null && event.spots <= 5
+        ? `⚡ Ultimi ${event.spots} posti`
+        : null;
 
   return (
     <div className="min-h-screen bg-tv-cream">
       <Navbar />
-      <article className="relative pt-32 pb-20 md:pt-40 overflow-hidden">
+      <article className="relative pt-28 pb-20 md:pt-40 overflow-hidden">
         <ThreadsBg className="absolute inset-0 w-full h-full" opacity={0.18} />
-        <div className="relative mx-auto max-w-5xl px-6 md:px-10">
+        <div className="relative mx-auto max-w-5xl px-5 md:px-10">
           <Link
             to="/#eventi"
             data-testid="event-back-link"
-            className="inline-flex items-center gap-2 text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep mb-8"
+            className="inline-flex items-center gap-2 text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep mb-6 md:mb-8"
           >
             <ArrowLeft size={16} /> Torna agli eventi
           </Link>
 
-          <div className="grid md:grid-cols-12 gap-10">
-            <div className="md:col-span-7">
-              {event.has_image && (
-                <img
-                  src={event.image_url || `${API}/events/${event.id}/image`}
-                  alt={event.title}
-                  loading="lazy"
-                  style={eventImgStyle(event)}
-                  className={`w-full h-64 md:h-80 ${eventImgFit(event)} rounded-[2rem] mb-6`}
-                />
-              )}
-              <span
-                className={`inline-block px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${cat.bg} ${cat.text}`}
-                data-testid="event-detail-category"
-              >
-                {event.category}
-              </span>
-              <h1
-                className="mt-5 font-display font-black text-5xl md:text-6xl lg:text-7xl leading-[0.95] text-tv-green-deep"
-                data-testid="event-detail-title"
-              >
-                {event.title}
-              </h1>
-              {/* <div className="mt-8 text-7xl md:text-8xl">{event.emoji}</div> */}
-              <p className="mt-8 text-lg md:text-xl text-tv-green-deep/80 leading-relaxed whitespace-pre-wrap">
-                {renderInlineFormat(event.description)}
-              </p>
+          {/* Sul telefono una sola colonna nell'ordine: foto e titolo, quando/dove, descrizione, prenotazione, extra.
+              Dal tablet in su due colonne: racconto a sinistra, informazioni e modulo a destra. */}
+          <div className="flex flex-col gap-8 md:grid md:grid-cols-12 md:gap-10 md:items-start">
+            <div className="contents md:block md:col-span-7">
+              <header className="order-1">
+                {event.has_image && (
+                  <img
+                    src={event.image_url || `${API}/events/${event.id}/image`}
+                    alt={event.title}
+                    loading="eager"
+                    fetchPriority="high"
+                    decoding="async"
+                    style={eventImgStyle(event)}
+                    className={`w-full h-64 sm:h-72 md:h-80 ${eventImgFit(event)} rounded-[2rem] mb-6 shadow-[0_18px_40px_-24px_rgba(45,58,24,0.55)]`}
+                  />
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-block px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${cat.bg} ${cat.text}`}
+                    data-testid="event-detail-category"
+                  >
+                    {event.category}
+                  </span>
+                  {event.solo_soci && (
+                    <span className="inline-block px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-white/70 border border-tv-green-deep/15 text-tv-green-deep">
+                      Riservato ai soci
+                    </span>
+                  )}
+                  {!past && urgency && (
+                    <span className="inline-block px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-tv-orange/20 border border-tv-orange/40 text-tv-green-deep">
+                      {urgency}
+                    </span>
+                  )}
+                </div>
+                <h1
+                  className="mt-4 font-display font-black text-[2.75rem] sm:text-5xl lg:text-6xl leading-[0.95] text-tv-green-deep text-balance"
+                  data-testid="event-detail-title"
+                >
+                  {event.title}
+                </h1>
+              </header>
+
+              <div className="order-3 md:mt-8">
+                <p className="text-lg md:text-xl text-tv-green-deep/80 leading-relaxed whitespace-pre-wrap">
+                  {renderInlineFormat(event.description)}
+                </p>
+                <EventPhotos event={event} past={past} className="mt-10" />
+              </div>
+
+              <div className="order-5 space-y-5 md:mt-10">
 
               {/* Club del Libro banner */}
               {event.title?.toLowerCase().includes("club del libro") && (
                 <Link
                   to="/club-del-libro"
-                  className="group mt-10 flex items-center gap-4 rounded-[2rem] bg-tv-green-deep/[0.05] border border-tv-green-deep/12 px-5 py-4 hover:bg-tv-green-deep/10 hover:border-tv-green-deep/20 transition-colors"
+                  className="group flex items-center gap-4 rounded-[2rem] bg-tv-green-deep/[0.05] border border-tv-green-deep/12 px-5 py-4 hover:bg-tv-green-deep/10 hover:border-tv-green-deep/20 transition-colors"
                 >
                   <div className="w-10 h-10 rounded-2xl bg-tv-green-deep flex items-center justify-center shrink-0">
                     <BookOpen size={18} className="text-tv-cream" />
@@ -423,7 +488,7 @@ export const EventoDettaglio = () => {
                 <>
                   <Link
                     to="/la-trama-e-tratta"
-                    className="group mt-10 flex items-center gap-4 rounded-[2rem] bg-tv-orange/15 border border-tv-orange/30 px-5 py-4 hover:bg-tv-orange/25 transition-colors"
+                    className="group flex items-center gap-4 rounded-[2rem] bg-tv-orange/15 border border-tv-orange/30 px-5 py-4 hover:bg-tv-orange/25 transition-colors"
                   >
                     <div className="w-10 h-10 rounded-2xl bg-tv-orange flex items-center justify-center shrink-0" aria-hidden="true">
                       <Dices size={18} className="text-tv-green-deep" />
@@ -446,7 +511,7 @@ export const EventoDettaglio = () => {
                 <>
                   <Link
                     to={usesMonthlyVote(event) && !isPast(event.date) ? "/cineforum#proposte" : "/cineforum"}
-                    className="group mt-10 flex items-center gap-4 rounded-[2rem] bg-tv-sky/20 border border-tv-sky/40 px-5 py-4 hover:bg-tv-sky/30 transition-colors"
+                    className="group flex items-center gap-4 rounded-[2rem] bg-tv-sky/20 border border-tv-sky/40 px-5 py-4 hover:bg-tv-sky/30 transition-colors"
                   >
                     <div className="w-10 h-10 rounded-2xl bg-tv-sky flex items-center justify-center shrink-0" aria-hidden="true">
                       <Film size={18} className="text-tv-green-deep" />
@@ -464,46 +529,54 @@ export const EventoDettaglio = () => {
                 </>
               )}
 
-              {/* Share */}
-              <div className="mt-10 flex flex-wrap items-center gap-3" data-testid="event-share">
-                <span className="text-xs font-bold uppercase tracking-widest text-tv-bordeaux flex items-center gap-1">
-                  <Share2 size={14} /> Condividi
-                </span>
-                <button
-                  onClick={copy}
-                  data-testid="share-copy"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-tv-green-deep/15 hover:bg-tv-mint/30 text-sm font-semibold text-tv-green-deep"
-                >
-                  <Copy size={14} /> Copia link
-                </button>
-                <a
-                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${event.title} — ${shareUrl}`)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  referrerPolicy="no-referrer"
-                  data-testid="share-whatsapp"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-tv-green text-tv-green-deep text-sm font-bold"
-                >
-                  <MessageCircle size={14} /> WhatsApp
-                </a>
-                    {/*
-                <a
-                  href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(event.title)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  referrerPolicy="no-referrer"
-                  data-testid="share-telegram"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-tv-sky text-tv-green-deep text-sm font-bold"
-                >
-                  <Send size={14} /> Telegram
-                </a>
-                   */}
+              {/* Condivisione: il passaparola è il canale che porta più persone */}
+              <div className="rounded-[2rem] bg-white/70 border border-tv-green-deep/10 p-5 md:p-6" data-testid="event-share">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-tv-bordeaux">
+                  <Share2 size={14} aria-hidden="true" /> Condividi
+                </div>
+                <div className="mt-1.5 font-display font-black text-xl text-tv-green-deep leading-tight">
+                  {past ? "Fallo sapere a chi se l'è perso" : "Vieni con qualcuno?"}
+                </div>
+                <p className="mt-1 text-sm text-tv-green-deep/75">
+                  {past ? "Così la prossima volta ci siete anche voi." : "Mandagli l'evento: più fili ci sono, più la trama tiene."}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <a
+                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${shareText}\n${shareUrl}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
+                    data-testid="share-whatsapp"
+                    className="btn-tv inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-tv-green text-tv-green-deep text-sm font-bold"
+                  >
+                    <MessageCircle size={15} aria-hidden="true" /> Invia su WhatsApp
+                  </a>
+                  {canNativeShare && (
+                    <button
+                      type="button"
+                      onClick={nativeShare}
+                      data-testid="share-native"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white border border-tv-green-deep/15 hover:bg-tv-mint/30 text-sm font-semibold text-tv-green-deep"
+                    >
+                      <Send size={14} aria-hidden="true" /> Altre app
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={copy}
+                    data-testid="share-copy"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white border border-tv-green-deep/15 hover:bg-tv-mint/30 text-sm font-semibold text-tv-green-deep"
+                  >
+                    <Copy size={14} aria-hidden="true" /> Copia link
+                  </button>
+                </div>
+              </div>
               </div>
             </div>
 
-            {/* Sidebar info + form */}
-            <aside id="prenota" className="md:col-span-5 space-y-5">
-              <div className="bg-tv-green-deep text-tv-cream rounded-[2rem] p-7">
+            {/* Informazioni e prenotazione: sul telefono i due blocchi si inseriscono nel racconto (vedi order-*) */}
+            <aside className="contents md:block md:col-span-5 md:space-y-5" aria-label="Quando, dove e prenotazione">
+              <div className="order-2 bg-tv-green-deep text-tv-cream rounded-[2rem] p-7" data-testid="event-detail-info">
                 <div className="text-xs font-bold uppercase tracking-widest opacity-75">Quando</div>
                 <div className="mt-1 font-display font-black text-2xl capitalize">
                   {fmtDate(event.date)}
@@ -519,7 +592,7 @@ export const EventoDettaglio = () => {
                       <MapPin size={15} /> <PlaceLink place={event.location} url={event.maps_url} />
                     </div>
                   )}
-                  {event.spots != null && (
+                  {event.spots != null && !past && (
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center gap-2">
                         <Users size={15} />
@@ -592,7 +665,8 @@ export const EventoDettaglio = () => {
                 )}
               </div>
 
-              {isPast(event.date) ? (
+              <div id="prenota" className="order-4 scroll-mt-28">
+              {past ? (
                 <div className="bg-tv-green-deep/5 border border-tv-green-deep/15 rounded-[2rem] p-7 text-center" data-testid="event-detail-past">
                   <div className="text-4xl mb-3">📁</div>
                   <div className="font-display font-black text-2xl text-tv-green-deep">Evento concluso</div>
@@ -774,13 +848,13 @@ export const EventoDettaglio = () => {
                 <form
                   onSubmit={submit}
                   data-testid="event-detail-form"
-                  className="bg-white rounded-[2rem] p-7 border border-tv-green-deep/10"
+                  className="bg-white rounded-[2rem] p-5 sm:p-7 border border-tv-green-deep/10 shadow-[0_18px_40px_-28px_rgba(45,58,24,0.45)]"
                 >
                   <div className="font-display font-black text-2xl text-tv-green-deep">
-                    Partecipa
+                    Prenota il tuo posto
                   </div>
                   <p className="mt-1 text-sm text-tv-green-deep/75">
-                    Mandaci la tua richiesta, ti rispondiamo noi.
+                    Bastano nome ed email: ti confermiamo entro 24 ore.
                   </p>
                   {event.solo_soci && (
                     <div className="mt-3 p-3 rounded-2xl bg-tv-sky/40 border border-tv-green-deep/10 text-xs text-tv-green-deep leading-relaxed">
@@ -819,23 +893,35 @@ export const EventoDettaglio = () => {
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
                       className="w-full px-4 py-3 rounded-2xl bg-tv-cream/40 border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep"
                     />
-                    <textarea
-                      data-testid="detail-form-message"
-                      aria-label="Una nota per noi (opzionale)"
-                      placeholder="Una nota per noi (opzionale)"
-                      rows={3}
-                      value={form.message}
-                      onChange={(e) => setForm({ ...form, message: e.target.value })}
-                      className="w-full px-4 py-3 rounded-2xl bg-tv-cream/40 border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep resize-none"
-                    />
                     <input
                       data-testid="detail-form-referral"
-                      aria-label="Come hai saputo dell'evento (opzionale)"
-                      placeholder="Come hai saputo dell'evento/Chi ti ha consigliato? (opzionale)"
+                      aria-label="Chi ti ha parlato dell'evento? (opzionale)"
+                      placeholder="Chi ti ha parlato dell'evento? (opzionale)"
                       value={form.referral || ""}
                       onChange={(e) => setForm({ ...form, referral: e.target.value })}
                       className="w-full px-4 py-3 rounded-2xl bg-tv-cream/40 border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep"
                     />
+                    {showNote || form.message ? (
+                      <textarea
+                        data-testid="detail-form-message"
+                        aria-label="Una nota per noi (opzionale)"
+                        placeholder="Allergie, esigenze, domande… (opzionale)"
+                        rows={3}
+                        autoFocus={showNote && !form.message}
+                        value={form.message}
+                        onChange={(e) => setForm({ ...form, message: e.target.value })}
+                        className="w-full px-4 py-3 rounded-2xl bg-tv-cream/40 border border-tv-green-deep/15 focus:border-tv-green outline-none text-tv-green-deep resize-none"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowNote(true)}
+                        data-testid="detail-form-message-toggle"
+                        className="text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep underline underline-offset-4 decoration-tv-green-deep/30"
+                      >
+                        + Aggiungi una nota per noi
+                      </button>
+                    )}
                   </div>
 
                   {/* Opzione personalizzata evento — persona principale */}
@@ -997,10 +1083,10 @@ export const EventoDettaglio = () => {
                     return (
                       <div className="pt-3 border-t border-tv-green-deep/10 space-y-3">
                         {inLoco ? (
-                          <div className="flex items-center gap-2 text-sm text-tv-green-deep/75">
-                            <span className="font-black text-tv-green-deep">💶 {event.contributo}€</span>
-                            <span>· da versare direttamente alla struttura</span>
-                          </div>
+                          <p className="text-sm text-tv-green-deep/75">
+                            <span className="font-black text-tv-green-deep whitespace-nowrap">💶 {event.contributo}€</span>{" "}
+                            a persona, da versare direttamente alla struttura
+                          </p>
                         ) : event.contributo_note ? (
                           <p className="text-xs text-tv-green-deep/75 italic">📝 {event.contributo_note}</p>
                         ) : null}
@@ -1081,7 +1167,9 @@ export const EventoDettaglio = () => {
                     data-testid="detail-form-submit"
                     className="btn-tv w-full mt-4 px-5 py-4 rounded-full bg-tv-green-deep text-tv-cream font-bold disabled:opacity-60"
                   >
-                    {submitting ? "Invio…" : (event.contributo > 0 && event.contributo_note !== "Da versare direttamente alla struttura" ? "Invia richiesta e paga" : "Invia richiesta")}
+                    {submitting
+                      ? "Invio…"
+                      : `${numPersone > 1 ? `Richiedi ${numPersone} posti` : "Richiedi il mio posto"}${payNow ? ` · ${event.contributo * numPersone}€` : ""}`}
                   </button>
                   <RecaptchaNotice className="mt-3" />
                   {event.contributo > 0 && event.contributo_note !== "Da versare direttamente alla struttura" && (
@@ -1111,10 +1199,40 @@ export const EventoDettaglio = () => {
                   )}
                 </form>
               )}
+              </div>
             </aside>
           </div>
         </div>
       </article>
+
+      {/* Telefono: invito a prenotare sempre a portata di pollice, finché il modulo non è in vista */}
+      {showStickyCta && (
+        <div
+          className={`md:hidden fixed inset-x-0 bottom-0 z-40 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-transform duration-300 ease-out ${bookingReached ? "translate-y-[120%]" : "translate-y-0"}`}
+          aria-hidden={bookingReached}
+          data-testid="event-sticky-cta"
+        >
+          <div className="mx-auto max-w-md flex items-center gap-3 rounded-full bg-tv-orange text-tv-green-deep pl-5 pr-1.5 py-1.5 ring-1 ring-tv-green-deep/10 shadow-[0_12px_32px_-8px_rgba(160,90,10,0.55)]">
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="font-display font-black text-base">
+                {event.contributo > 0 ? `${event.contributo}€` : "Gratis"}
+                {event.contributo > 0 && <span className="ml-1 text-[11px] font-semibold opacity-80">a persona</span>}
+              </div>
+              <div className={`text-[11px] truncate ${urgency && !soldOut ? "font-bold" : "font-medium opacity-80"}`}>
+                {urgency || whenShort}
+              </div>
+            </div>
+            <a
+              href="#prenota"
+              onClick={goToBooking}
+              tabIndex={bookingReached ? -1 : 0}
+              className="btn-tv shrink-0 inline-flex items-center gap-1.5 rounded-full bg-tv-green-deep px-5 py-3 text-sm font-bold text-tv-cream"
+            >
+              {soldOut ? "Lista d'attesa" : "Prenota"} <ArrowRight size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      )}
       <Footer />
     </div>
   );

@@ -13,8 +13,9 @@ const errorText = (e, fallback) => {
 };
 
 /**
- * "Foto dell'evento": le foto scattate durante l'evento.
- * Compaiono nella pagina del progetto che raccoglie la categoria dell'evento, con titolo e data.
+ * "Foto dell'evento": le foto scattate durante l'evento (o, prima, foto che mostrano com'è).
+ * Compaiono nella pagina dell'evento e in quella del progetto che raccoglie la categoria dell'evento.
+ * Gli eventi in arrivo senza foto proprie mostrano quelle delle edizioni passate della stessa categoria.
  * Le modifiche si salvano subito, senza premere «Salva» dell'evento.
  */
 export const EventGalleryEditor = ({ token, eventId, initial = [] }) => {
@@ -58,9 +59,10 @@ export const EventGalleryEditor = ({ token, eventId, initial = [] }) => {
     <div data-testid="admin-event-gallery">
       <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/70 mb-1">Foto dell'evento</div>
       <p className="text-xs text-tv-green-deep/60 mb-3">
-        Facoltativo. La foto di copertina dell'evento compare già da sola nella pagina del progetto collegato, quando l'evento è passato.
-        Qui puoi aggiungere altre foto scattate durante l'evento (titolo e data si vedono in ogni caso). Si salvano subito.
-        Pubblica solo foto di persone che hanno dato il consenso.
+        Facoltativo. Le foto compaiono nella pagina dell'evento: prima dell'evento come «Cosa ti aspetta» (per esempio il lavoro finito o il posto),
+        dopo come «Com'è andata». Finiscono anche nella pagina del progetto collegato. Gli eventi in arrivo senza foto mostrano da soli
+        quelle delle serate passate della stessa categoria. Si salvano subito.
+        Pubblica solo foto di persone che hanno dato il consenso (per i minori serve quello dei genitori).
       </p>
       {photos.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-3">

@@ -240,6 +240,7 @@ class Event(BaseModel):
     image_pos_x: float = 50.0   # quale parte della locandina mostrare (0-100), 50 = centro
     image_pos_y: float = 50.0
     image_fit: str = "cover"    # "cover" riempie lo spazio (può tagliare), "contain" mostra tutta la locandina
+    gallery: List[str] = []     # foto dell'evento caricate dall'admin (oltre alla locandina)
     maps_url: Optional[str] = None  # link di Google Maps del luogo
     contributo_volontario: bool = False
     consumazione_struttura: bool = False  # i partecipanti pagano una consumazione direttamente al locale
@@ -1784,6 +1785,41 @@ async def get_project_photos(slug: str, limit: int = 60):
                             "event_title": e.get("title", ""), "event_date": e.get("date", ""),
                             "pos_x": e.get("image_pos_x", 50.0) if is_cover else 50.0,
                             "pos_y": e.get("image_pos_y", 50.0) if is_cover else 50.0})
+                added = True
+                if len(out) >= limit:
+                    break
+        if not added:
+            break
+        rank += 1
+    return out
+
+
+@api_router.get("/events/{event_id}/related-photos")
+async def get_event_related_photos(event_id: str, limit: int = 10):
+    """Foto delle edizioni passate della stessa categoria, per gli eventi che non hanno ancora foto proprie.
+    Solo le foto caricate (non le locandine): una foto per evento alla volta, dagli eventi più recenti,
+    così nelle prime posizioni compaiono serate diverse."""
+    ev = await db.events.find_one({"$or": [{"id": event_id}, {"slug": event_id}]}, {"_id": 0, "id": 1, "category": 1})
+    if not ev:
+        raise HTTPException(status_code=404, detail="Evento non trovato")
+    if not ev.get("category"):
+        return []
+    limit = max(1, min(limit, MAX_EVENT_PHOTOS))
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    events = await db.events.find(
+        {"category": ev["category"], "id": {"$ne": ev["id"]}, "is_draft": {"$ne": True},
+         "date": {"$lt": today}, "gallery.0": {"$exists": True}},
+        {"_id": 0, "id": 1, "slug": 1, "title": 1, "date": 1, "gallery": 1},
+    ).sort("date", -1).to_list(50)
+    out: list = []
+    rank = 0
+    while len(out) < limit:
+        added = False
+        for e in events:
+            photos = e.get("gallery") or []
+            if rank < len(photos):
+                out.append({"url": photos[rank], "event_slug": e.get("slug"),
+                            "event_title": e.get("title", ""), "event_date": e.get("date", "")})
                 added = True
                 if len(out) >= limit:
                     break
