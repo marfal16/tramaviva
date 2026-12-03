@@ -3,7 +3,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { Logo } from "./Logo";
-import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices } from "lucide-react";
+import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices, Printer } from "lucide-react";
 import CoverSearchWidget from "./CoverSearchWidget";
 import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
@@ -12,6 +12,7 @@ import BoardGamesManager from "./AdminBoardGames";
 import CineEveningsManager from "./AdminCine";
 import EventGalleryEditor from "./AdminEventGallery";
 import EventImageFraming from "./EventImageFraming";
+import PrintSignupsModal from "./AdminPrintSignups";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -4982,6 +4983,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
   const [bulkLoading, setBulkLoading] = useState(false);
   const [notifyTarget, setNotifyTarget] = useState(null);
   const [bulkNotifyOpen, setBulkNotifyOpen] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
   const [spotsEdit, setSpotsEdit] = useState(null);
 
   const eventById = useMemo(() => {
@@ -5265,6 +5267,10 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                   <button onClick={() => exportGroup(selectedGroup)} title="Esporta XLSX"
                     className="p-2 rounded-xl hover:bg-tv-sky/20 text-tv-green-deep/40 hover:text-tv-green-deep transition-colors flex-shrink-0">
                     <Download size={15}/>
+                  </button>
+                  <button onClick={() => setPrintOpen(true)} title="Stampa elenco partecipanti" aria-label="Stampa elenco partecipanti"
+                    className="p-2 rounded-xl hover:bg-tv-green/15 text-tv-green-deep/40 hover:text-tv-green-deep transition-colors flex-shrink-0">
+                    <Printer size={15}/>
                   </button>
                   {!isPastEvent && (
                     <button onClick={() => sendReminder(selectedGroup.ev.id, selectedGroup.ev.title)}
@@ -5600,6 +5606,15 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
           event={selectedGroup.ev}
           token={token}
           onClose={() => setBulkNotifyOpen(false)}
+        />
+      )}
+      {printOpen && selectedGroup && (
+        <PrintSignupsModal
+          ev={selectedGroup.ev}
+          items={selectedGroup.items}
+          founderEmails={founderEmails}
+          isPastEvent={isPastEvent}
+          onClose={() => setPrintOpen(false)}
         />
       )}
     </div>
