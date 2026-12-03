@@ -57,13 +57,14 @@ const CoverSearchWidget = ({ defaultType = "book", onSelect }) => {
             </button>
           </div>
           {results.length > 0 && (
-            <div className="grid grid-cols-5 gap-1.5 max-h-52 overflow-y-auto pt-1">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2 max-h-[min(32rem,65vh)] overflow-y-auto pt-1 pr-1">
               {results.map((r, i) => (
                 <button key={i} type="button"
                   onClick={() => { onSelect(r.image); setShow(false); setResults([]); setQ(""); setSearched(false); }}
                   className="relative group rounded-lg overflow-hidden border-2 border-transparent hover:border-tv-green-deep transition-all"
                   title={`${r.title}${r.year ? ` (${r.year})` : ""}`}>
-                  <img src={r.thumb} alt={r.title} className="w-full aspect-[2/3] object-cover" />
+                  <img src={r.thumb} alt={r.title} loading="lazy" className="w-full aspect-[2/3] object-contain bg-white" />
+                  <span className="block px-1 py-0.5 text-[10px] leading-tight text-tv-green-deep/70 truncate bg-white">{r.year || r.title}</span>
                   <div className="absolute inset-0 bg-tv-green-deep/0 group-hover:bg-tv-green-deep/20 transition-colors" />
                 </button>
               ))}

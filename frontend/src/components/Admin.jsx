@@ -815,10 +815,10 @@ const BookEditor = ({ book, events, onSave, onClose, token }) => {
         <form onSubmit={submit} className="p-6 grid grid-cols-1 gap-4">
           <div>
             <label htmlFor="admin-book-title" className={labelClass}>Titolo *</label>
-            <CatalogTitleInput id="admin-book-title" type="book" className={fieldClass} required
+            <CatalogTitleInput id="admin-book-title" type="book" className={fieldClass} required missingOnly={!isNew}
               value={form.title} onChange={v => set("title", v)}
-              onPick={d => setForm(f => fillFromCatalog(fillFromCatalog(f, d, { title: "title", author: "author" }), d,
-                { genre: "genre", cover_url: "cover_url", description: "description", pages: "pages" },
+              onPick={d => setForm(f => fillFromCatalog(f, d,
+                { ...(isNew ? { title: "title" } : {}), author: "author", genre: "genre", cover_url: "cover_url", description: "description", pages: "pages" },
                 { genres: BOOK_GENRES, onlyEmpty: !isNew }))} />
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
@@ -1008,10 +1008,10 @@ const FilmEditor = ({ film, events, onSave, onClose, token }) => {
         <form onSubmit={submit} className="p-6 grid gap-4">
           <div>
             <label htmlFor="admin-film-title" className={labelClass}>Titolo *</label>
-            <CatalogTitleInput id="admin-film-title" type="movie" className={fieldClass} required
+            <CatalogTitleInput id="admin-film-title" type="movie" className={fieldClass} required missingOnly={!isNew}
               value={form.title} onChange={v => set("title", v)}
-              onPick={d => setForm(f => fillFromCatalog(fillFromCatalog(f, d, { title: "title", director: "director" }), d,
-                { genre: "genre", year: "year", duration: "runtime", cover_url: "cover_url", description: "description", trailer_url: "trailer_url" },
+              onPick={d => setForm(f => fillFromCatalog(f, d,
+                { ...(isNew ? { title: "title" } : {}), director: "director", genre: "genre", year: "year", duration: "runtime", cover_url: "cover_url", description: "description", trailer_url: "trailer_url" },
                 { genres: FILM_GENRES, onlyEmpty: !isNew }))} />
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
@@ -1496,10 +1496,13 @@ const ProposalAdminCard = ({ p, onDelete, onReload, token }) => {
       {editing && (
         <div className="border-t border-tv-green-deep/10 bg-tv-cream/30 p-4 grid gap-2">
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[10px] font-bold text-tv-green-deep/50 mb-1">Titolo</label>
-              <input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))}
-                className="w-full text-sm border border-tv-green-deep/20 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-tv-green-deep/30" />
+            <div className="col-span-2">
+              <label htmlFor={`edit-proposal-title-${p.id}`} className="block text-[10px] font-bold text-tv-green-deep/50 mb-1">Titolo</label>
+              <CatalogTitleInput id={`edit-proposal-title-${p.id}`} type="book" missingOnly
+                className="w-full text-sm border border-tv-green-deep/20 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-tv-green-deep/30"
+                value={editForm.title} onChange={v => setEditForm(f => ({ ...f, title: v }))}
+                onPick={d => setEditForm(f => fillFromCatalog(f, d,
+                  { author: "author", genre: "genre", cover_url: "cover_url", description: "description" }, { onlyEmpty: true }))} />
             </div>
             <div>
               <label className="block text-[10px] font-bold text-tv-green-deep/50 mb-1">Autore</label>
@@ -1662,10 +1665,13 @@ const FilmProposalAdminCard = ({ p, onDelete, onReload, token }) => {
       {editing && (
         <div className="border-t border-tv-green-deep/10 bg-tv-cream/30 p-4 grid gap-2">
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[10px] font-bold text-tv-green-deep/50 mb-1">Titolo</label>
-              <input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))}
-                className="w-full text-sm border border-tv-green-deep/20 rounded-lg px-2 py-1 focus:outline-none" />
+            <div className="col-span-2">
+              <label htmlFor={`edit-film-proposal-title-${p.id}`} className="block text-[10px] font-bold text-tv-green-deep/50 mb-1">Titolo</label>
+              <CatalogTitleInput id={`edit-film-proposal-title-${p.id}`} type="movie" missingOnly
+                className="w-full text-sm border border-tv-green-deep/20 rounded-lg px-2 py-1 focus:outline-none"
+                value={editForm.title} onChange={v => setEditForm(f => ({ ...f, title: v }))}
+                onPick={d => setEditForm(f => fillFromCatalog(f, d,
+                  { director: "director", genre: "genre", cover_url: "cover_url", description: "description", trailer_url: "trailer_url" }, { onlyEmpty: true }))} />
             </div>
             <div>
               <label className="block text-[10px] font-bold text-tv-green-deep/50 mb-1">Regista</label>
@@ -6384,13 +6390,13 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
                 </button>
               </div>
               {coverResults.length > 0 && (
-                <div className="mt-3 grid grid-cols-4 gap-2 max-h-64 overflow-y-auto">
+                <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2 max-h-[min(32rem,65vh)] overflow-y-auto pr-1">
                   {coverResults.map((r, i) => (
                     <button key={i} type="button"
                       onClick={() => { setSelectedCoverUrl(r.image); setImageData(null); setImageRemoved(false); setShowCoverSearch(false); setCoverResults([]); }}
                       className="relative group rounded-xl overflow-hidden border-2 border-transparent hover:border-tv-green-deep transition-all"
                       title={`${r.title}${r.year ? ` (${r.year})` : ""}`}>
-                      <img src={r.thumb} alt={r.title} className="w-full aspect-[2/3] object-cover" />
+                      <img src={r.thumb} alt={r.title} loading="lazy" className="w-full aspect-[2/3] object-contain bg-white" />
                       <div className="absolute inset-0 bg-tv-green-deep/0 group-hover:bg-tv-green-deep/20 transition-colors" />
                     </button>
                   ))}

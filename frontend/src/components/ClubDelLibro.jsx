@@ -8,7 +8,7 @@ import CatalogTitleInput from "./CatalogTitleInput";
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const WHATSAPP_COMMUNITY = "https://chat.whatsapp.com/IXeTAXUIfdK54NiJEaO7Pt";
 
-const BOOK_GENRES = [
+export const BOOK_GENRES = [
   "Romanzo", "Romanzo storico", "Romanzo contemporaneo", "Romanzo rosa",
   "Giallo", "Thriller", "Mystery", "Horror",
   "Fantasy", "Fantascienza", "Avventura",

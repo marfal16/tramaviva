@@ -9,6 +9,9 @@ import {
 } from "lucide-react";
 import Navbar from "./Navbar";
 import CoverSearchWidget from "./CoverSearchWidget";
+import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
+import { BOOK_GENRES } from "./ClubDelLibro";
+import { FILM_GENRES } from "../lib/films";
 import Footer from "./Footer";
 import { CLUBS_CONFIG } from "../clubsConfig";
 
@@ -1182,14 +1185,22 @@ export const AreaSoci = () => {
                       {editingProposal && myProposals.some(p => p.id === editingProposal.id) && (
                         <div className="p-4 bg-white rounded-2xl border border-tv-green-deep/12 flex flex-col gap-3">
                           <p className="text-xs font-black uppercase tracking-wider text-tv-green-deep/75 truncate">✏️ {editingProposal.title}</p>
-                          <input className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" placeholder="Titolo" value={editingProposal.title} onChange={e => setEditingProposal(ep => ({ ...ep, title: e.target.value }))} />
+                          <CatalogTitleInput id="my-proposal-title" type="book" missingOnly className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none"
+                            value={editingProposal.title} onChange={v => setEditingProposal(ep => ({ ...ep, title: v }))}
+                            onPick={d => setEditingProposal(ep => fillFromCatalog(ep, d,
+                              { author: "author", genre: "genre", cover_url: "cover_url", description: "description" }, { genres: BOOK_GENRES, onlyEmpty: true }))} />
                           <input className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" placeholder="Autore" value={editingProposal.author || ""} onChange={e => setEditingProposal(ep => ({ ...ep, author: e.target.value }))} />
                           <input className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" placeholder="URL copertina" value={editingProposal.cover_url || ""} onChange={e => setEditingProposal(ep => ({ ...ep, cover_url: e.target.value }))} />
                           <CoverSearchWidget defaultType="book" onSelect={url => setEditingProposal(ep => ({ ...ep, cover_url: url }))} />
+                          <select className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" aria-label="Genere" value={editingProposal.genre || ""} onChange={e => setEditingProposal(ep => ({ ...ep, genre: e.target.value }))}>
+                            <option value="">— Genere —</option>
+                            {BOOK_GENRES.map(g => <option key={g} value={g}>{g}</option>)}
+                          </select>
+                          <textarea className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none resize-y" rows={4} placeholder="Trama" aria-label="Trama" value={editingProposal.description || ""} onChange={e => setEditingProposal(ep => ({ ...ep, description: e.target.value }))} />
                           <div className="flex gap-2 mt-1">
                             <button className="flex-1 py-2 rounded-xl bg-tv-green-deep text-tv-cream text-sm font-bold" onClick={async () => {
                               const h = { Authorization: `Bearer ${token}` };
-                              await fetch(`${API}/api/auth/me/proposals/${editingProposal.id}`, { method: "PATCH", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ title: editingProposal.title, author: editingProposal.author, cover_url: editingProposal.cover_url }) });
+                              await fetch(`${API}/api/auth/me/proposals/${editingProposal.id}`, { method: "PATCH", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ title: editingProposal.title, author: editingProposal.author, cover_url: editingProposal.cover_url, genre: editingProposal.genre || null, description: editingProposal.description || null }) });
                               setMyProposals(prev => prev.map(x => x.id === editingProposal.id ? { ...x, ...editingProposal } : x));
                               setEditingProposal(null); toast.success("Proposta aggiornata!");
                             }}>Salva</button>
@@ -1240,14 +1251,23 @@ export const AreaSoci = () => {
                       {editingFilmProposal && myFilmProposals.some(p => p.id === editingFilmProposal.id) && (
                         <div className="p-4 bg-white rounded-2xl border border-tv-green-deep/12 flex flex-col gap-3">
                           <p className="text-xs font-black uppercase tracking-wider text-tv-green-deep/75 truncate">✏️ {editingFilmProposal.title}</p>
-                          <input className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" placeholder="Titolo" value={editingFilmProposal.title} onChange={e => setEditingFilmProposal(ep => ({ ...ep, title: e.target.value }))} />
+                          <CatalogTitleInput id="my-film-proposal-title" type="movie" missingOnly className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none"
+                            value={editingFilmProposal.title} onChange={v => setEditingFilmProposal(ep => ({ ...ep, title: v }))}
+                            onPick={d => setEditingFilmProposal(ep => fillFromCatalog(ep, d,
+                              { director: "director", genre: "genre", cover_url: "cover_url", description: "description", trailer_url: "trailer_url" }, { genres: FILM_GENRES, onlyEmpty: true }))} />
                           <input className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" placeholder="Regista" value={editingFilmProposal.director || ""} onChange={e => setEditingFilmProposal(ep => ({ ...ep, director: e.target.value }))} />
                           <input className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" placeholder="URL locandina" value={editingFilmProposal.cover_url || ""} onChange={e => setEditingFilmProposal(ep => ({ ...ep, cover_url: e.target.value }))} />
                           <CoverSearchWidget defaultType="movie" onSelect={url => setEditingFilmProposal(ep => ({ ...ep, cover_url: url }))} />
+                          <select className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" aria-label="Genere" value={editingFilmProposal.genre || ""} onChange={e => setEditingFilmProposal(ep => ({ ...ep, genre: e.target.value }))}>
+                            <option value="">— Genere —</option>
+                            {FILM_GENRES.map(g => <option key={g} value={g}>{g}</option>)}
+                          </select>
+                          <textarea className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none resize-y" rows={4} placeholder="Trama" aria-label="Trama" value={editingFilmProposal.description || ""} onChange={e => setEditingFilmProposal(ep => ({ ...ep, description: e.target.value }))} />
+                          <input className="w-full px-3 py-2 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm text-tv-green-deep outline-none" placeholder="Trailer (URL YouTube)" aria-label="Trailer" value={editingFilmProposal.trailer_url || ""} onChange={e => setEditingFilmProposal(ep => ({ ...ep, trailer_url: e.target.value }))} />
                           <div className="flex gap-2 mt-1">
                             <button className="flex-1 py-2 rounded-xl bg-tv-green-deep text-tv-cream text-sm font-bold" onClick={async () => {
                               const h = { Authorization: `Bearer ${token}` };
-                              await fetch(`${API}/api/auth/me/film-proposals/${editingFilmProposal.id}`, { method: "PATCH", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ title: editingFilmProposal.title, director: editingFilmProposal.director, cover_url: editingFilmProposal.cover_url }) });
+                              await fetch(`${API}/api/auth/me/film-proposals/${editingFilmProposal.id}`, { method: "PATCH", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify({ title: editingFilmProposal.title, director: editingFilmProposal.director, cover_url: editingFilmProposal.cover_url, genre: editingFilmProposal.genre || null, description: editingFilmProposal.description || null, trailer_url: editingFilmProposal.trailer_url || null }) });
                               setMyFilmProposals(prev => prev.map(x => x.id === editingFilmProposal.id ? { ...x, ...editingFilmProposal } : x));
                               setEditingFilmProposal(null); toast.success("Proposta aggiornata!");
                             }}>Salva</button>

@@ -1,11 +1,13 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { BookOpen, Film, Loader2, Check } from "lucide-react";
+import { BookOpen, Film, Loader2, Check, Search } from "lucide-react";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
 // Campo "Titolo" dei moduli di proposta: mentre il socio scrive, cerca il libro (Open Library, Wikipedia)
 // o il film (TMDB) e, scelto il risultato giusto, passa a onPick tutti i dati per riempire il resto del modulo.
-const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, className = "", required = false, searchNow = false }) => {
+// missingOnly: modifica di una scheda già salvata; c'è il pulsante per cercare il titolo com'è e si completano
+// solo i campi vuoti (lo fa onPick con fillFromCatalog, qui cambiano solo i testi).
+const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, className = "", required = false, searchNow = false, missingOnly = false }) => {
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -137,8 +139,17 @@ const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, classNa
       {picked ? (
         <p className="mt-1.5 flex items-start gap-1.5 text-[11px] text-tv-green-deep/75" role="status">
           <Check size={13} className="mt-px shrink-0 text-tv-green" aria-hidden="true" />
-          <span>Abbiamo compilato gli altri campi{type === "movie" ? " con i dati di TMDB" : ""}: dai un'occhiata e correggi se serve.</span>
+          <span>
+            {missingOnly ? "Abbiamo completato i campi vuoti" : "Abbiamo compilato gli altri campi"}
+            {type === "movie" ? " con i dati di TMDB" : ""}: dai un'occhiata e correggi se serve.
+          </span>
         </p>
+      ) : !typed && (value || "").trim().length >= 2 ? (
+        <button type="button" onClick={() => setTyped(true)}
+          className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-tv-green-deep/70 hover:text-tv-green-deep underline underline-offset-2">
+          <Search size={13} aria-hidden="true" />
+          {missingOnly ? "Cerca i dati mancanti nel catalogo" : "Cerca questo titolo nel catalogo"}
+        </button>
       ) : (
         <p className="mt-1.5 text-[11px] text-tv-green-deep/55">
           {type === "movie"
