@@ -69,6 +69,42 @@ const SectionHeading = ({ dot, label, title, sub, labelSize = "text-xs" }) => (
   </div>
 );
 
+// ── Incontri del club: gli eventi con tipologia "Club del Libro" ─────────────
+export const BOOK_CLUB_CATEGORY = "Club del Libro";
+const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const fmtEventDay = (iso, opts = { weekday: "long", day: "numeric", month: "long" }) => {
+  try { return new Date(iso).toLocaleDateString("it-IT", opts); } catch { return iso; }
+};
+
+const NextMeeting = ({ ev }) => (
+  <div className="rounded-[2rem] bg-tv-bordeaux text-tv-cream p-6 md:p-8 flex flex-col md:flex-row md:items-center gap-5">
+    <div className="flex-1 min-w-0">
+      <h3 className="font-display font-black text-2xl md:text-3xl leading-tight">{ev.title.trim()}</h3>
+      <p className="mt-2 font-semibold first-letter:uppercase text-tv-cream/85">
+        {fmtEventDay(ev.date)}{ev.time ? ` · ${ev.time}` : ""}{ev.location ? ` · ${ev.location}` : ""}
+      </p>
+    </div>
+    <Link to={`/eventi/${ev.slug || ev.id}#prenota`}
+      className="shrink-0 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-tv-cream text-tv-bordeaux font-bold text-sm hover:bg-white transition-colors">
+      {ev.spots <= 0 ? "Lista d'attesa" : "Prenotati"} <ArrowRight size={15} aria-hidden="true" />
+    </Link>
+  </div>
+);
+
+const PastMeetings = ({ meetings }) => (
+  <ul className="flex flex-wrap gap-2">
+    {meetings.map((ev) => (
+      <li key={ev.id}>
+        <Link to={`/eventi/${ev.slug || ev.id}`}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white border border-tv-green-deep/10 text-sm font-semibold text-tv-green-deep hover:bg-tv-bordeaux/10 transition-colors">
+          <Calendar size={14} aria-hidden="true" /> {ev.title.trim()}
+          <span className="text-tv-green-deep/55">· {fmtEventDay(ev.date, { day: "numeric", month: "short" })}</span>
+        </Link>
+      </li>
+    ))}
+  </ul>
+);
+
 // ── Card libro (archivio / in lettura) ──────────────────────────────────────
 const BookCard = ({ book, reviewsByBook, events = [] }) => {
   const evMap = Object.fromEntries(events.map((e) => [e.id, e]));
@@ -1185,6 +1221,9 @@ export const ClubDelLibro = () => {
   const daReperire  = books.filter((b) => b.is_to_find);
 
   const cardProps = { reviewsByBook, events };
+  const meetings = events.filter((e) => e.category === BOOK_CLUB_CATEGORY);
+  const upcomingMeetings = meetings.filter((e) => new Date(e.date) >= dayStart()).sort((a, b) => new Date(a.date) - new Date(b.date));
+  const pastMeetings = meetings.filter((e) => new Date(e.date) < dayStart()).sort((a, b) => new Date(b.date) - new Date(a.date));
 
   return (
     <div className="bg-tv-cream">
@@ -1244,6 +1283,20 @@ export const ClubDelLibro = () => {
             </section>
           )}
 
+          {/* Prossimo incontro del club */}
+          {upcomingMeetings.length > 0 && (
+            <section className="pb-14 md:pb-20 px-6 md:px-10" aria-labelledby="club-incontro">
+              <div className="mx-auto max-w-5xl">
+                <h2 id="club-incontro" className="mb-5 font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">
+                  {upcomingMeetings.length > 1 ? "Prossimi incontri" : "Prossimo incontro"}
+                </h2>
+                <div className="grid gap-4">
+                  {upcomingMeetings.slice(0, 3).map((ev) => <NextMeeting key={ev.id} ev={ev} />)}
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Proposte del mese — sezione con votazione */}
           <ProposalsSection />
 
@@ -1267,6 +1320,23 @@ export const ClubDelLibro = () => {
                 <div className="grid md:grid-cols-2 gap-5">
                   {prossimi.map((b) => <BookCard key={b.id} book={b} {...cardProps} />)}
                 </div>
+              </div>
+            </section>
+          )}
+
+          {/* Incontri passati */}
+          {pastMeetings.length > 0 && (
+            <section className="py-14 md:py-20 px-6 md:px-10" aria-labelledby="club-passati">
+              <div className="mx-auto max-w-5xl">
+                <div className="mb-6">
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-tv-bordeaux" />
+                    <span className="text-xs font-black uppercase tracking-widest text-tv-green-deep/75">I nostri incontri</span>
+                  </div>
+                  <h2 id="club-passati" className="font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">Incontri passati</h2>
+                  <p className="mt-2 text-tv-green-deep/75">{pastMeetings.length} {pastMeetings.length === 1 ? "incontro" : "incontri"} del Club del Libro finora.</p>
+                </div>
+                <PastMeetings meetings={pastMeetings} />
               </div>
             </section>
           )}

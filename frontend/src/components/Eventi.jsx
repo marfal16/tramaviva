@@ -32,6 +32,8 @@ export const categoryColor = {
   // L'arancione è già dei laboratori: sulle card le serate giochi usano il verde scuro, la pagina del club l'arancione
   "Giochi": "bg-tv-green-deep text-tv-cream",
   "Cineforum": "bg-tv-sky text-tv-green-deep",
+  // il bordeaux pieno è dello screening salute: il club del libro usa la sua versione chiara
+  "Club del Libro": "bg-[#E8CDD2] text-tv-bordeaux",
 };
 
 // Colori del calendario: stessa palette delle etichette categoria sulle card
@@ -43,6 +45,7 @@ const categoryDot = {
   "Corsi IT": "#8FC2E5",
   "Giochi": "#2D3A18",
   "Cineforum": "#8FC2E5",
+  "Club del Libro": "#B5838D",
 };
 // Categorie su fondo scuro: numero del giorno in crema invece che verde scuro
 const darkCategories = new Set(["Screening Salute", "Giochi"]);

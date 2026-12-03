@@ -39,6 +39,7 @@ const categoryColor = {
   "Corsi IT": { bg: "bg-tv-sky", text: "text-tv-green-deep" },
   "Giochi": { bg: "bg-tv-green-deep", text: "text-tv-cream" },
   "Cineforum": { bg: "bg-tv-sky", text: "text-tv-green-deep" },
+  "Club del Libro": { bg: "bg-[#E8CDD2]", text: "text-tv-bordeaux" },
 };
 
 const isPast = (dateStr) => {

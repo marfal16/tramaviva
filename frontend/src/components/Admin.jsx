@@ -142,7 +142,7 @@ const NAV = [
   { key: "privacy", label: "Privacy e dati", icon: ShieldCheck },
 ];
 
-const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT", "Giochi", "Cineforum"];
+const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT", "Giochi", "Cineforum", "Club del Libro"];
 
 const fmtItDate = (v) => {
   if (!v) return "";
