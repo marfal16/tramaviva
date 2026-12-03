@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Dices, Search, X } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { GameCard } from "./GameBits";
+import ArrowRow from "./ArrowRow";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const PAGE = 48;
@@ -30,13 +31,13 @@ const Row = ({ row, onOpen }) => (
         </button>
       )}
     </div>
-    <ul className="flex gap-3 overflow-x-auto pb-3 -mx-6 px-6 md:mx-0 md:px-0 snap-x" role="list">
+    <ArrowRow label={row.title} className="-mx-6 md:mx-0" listClassName="gap-3 pb-2 px-6 md:px-0">
       {row.games.map((g) => (
         <li key={g.slug} className="snap-start shrink-0 w-[44%] sm:w-[30%] md:w-[19%] lg:w-[15.5%] flex">
           <GameCard game={g} className="w-full" />
         </li>
       ))}
-    </ul>
+    </ArrowRow>
   </section>
 );
 
@@ -128,14 +129,16 @@ export const Ludoteca = () => {
                 className="w-full pl-11 pr-4 py-3 rounded-full bg-white border border-tv-green-deep/15 text-tv-green-deep placeholder:text-tv-green-deep/45 focus:outline-none focus:ring-2 focus:ring-tv-orange"
               />
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 -mx-6 px-6 md:mx-0 md:px-0" role="group" aria-label="Categoria">
-              <button type="button" className={chip(!category)} aria-pressed={!category} onClick={() => setFilter("categoria", "")}>Tutte</button>
+            <ArrowRow label="Categoria" size="sm" className="-mx-6 md:mx-0" listClassName="gap-2 py-0.5 px-6 md:px-0">
+              <li className="shrink-0"><button type="button" className={chip(!category)} aria-pressed={!category} onClick={() => setFilter("categoria", "")}>Tutte</button></li>
               {categories.map((c) => (
-                <button key={c.slug} type="button" className={chip(category === c.slug)} aria-pressed={category === c.slug} onClick={() => setFilter("categoria", category === c.slug ? "" : c.slug)}>
-                  {c.title}
-                </button>
+                <li key={c.slug} className="shrink-0">
+                  <button type="button" className={chip(category === c.slug)} aria-pressed={category === c.slug} onClick={() => setFilter("categoria", category === c.slug ? "" : c.slug)}>
+                    {c.title}
+                  </button>
+                </li>
               ))}
-            </div>
+            </ArrowRow>
             <div className="flex flex-wrap gap-2">
               <label className="sr-only" htmlFor="ludo-players">Numero di giocatori</label>
               <select id="ludo-players" value={players} onChange={(e) => setFilter("giocatori", e.target.value)} className="px-4 py-2 rounded-full bg-white border border-tv-green-deep/15 text-sm font-semibold text-tv-green-deep">

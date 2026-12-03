@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, CalendarDays, Clapperboard, ExternalLink, Film, 
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { moviePath } from "./MoviePicks";
+import ArrowRow from "./ArrowRow";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const PAGE = 48;
@@ -59,13 +60,13 @@ const Row = ({ row, onOpen }) => (
         </button>
       )}
     </div>
-    <ul className="flex gap-3 overflow-x-auto pb-3 -mx-6 px-6 md:mx-0 md:px-0 snap-x" role="list">
+    <ArrowRow label={row.title} className="-mx-6 md:mx-0" listClassName="gap-3 pb-2 px-6 md:px-0">
       {row.movies.map((m) => (
         <li key={m.slug} className="snap-start shrink-0 w-[44%] sm:w-[30%] md:w-[19%] lg:w-[15.5%] flex">
-          <MovieCard m={m} showGenre={row.mixed} />
+          <MovieCard m={m} />
         </li>
       ))}
-    </ul>
+    </ArrowRow>
   </section>
 );
 
@@ -140,14 +141,16 @@ export const Cineteca = () => {
             className="w-full pl-11 pr-4 py-3 rounded-full bg-white border border-tv-green-deep/15 text-tv-green-deep placeholder:text-tv-green-deep/45 focus:outline-none focus:ring-2 focus:ring-tv-sky" />
         </div>
         {rows?.genres?.length > 0 && (
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-6 px-6 md:mx-0 md:px-0" role="group" aria-label="Genere">
-            <button type="button" className={chip(!genre)} aria-pressed={!genre} onClick={() => setFilter("genere", "")}>Tutti i generi</button>
+          <ArrowRow label="Genere" size="sm" className="-mx-6 md:mx-0" listClassName="gap-2 py-0.5 px-6 md:px-0">
+            <li className="shrink-0"><button type="button" className={chip(!genre)} aria-pressed={!genre} onClick={() => setFilter("genere", "")}>Tutti i generi</button></li>
             {rows.genres.map((g) => (
-              <button key={g.name} type="button" className={chip(genre === g.name)} aria-pressed={genre === g.name} onClick={() => setFilter("genere", genre === g.name ? "" : g.name)}>
-                {g.name} <span className="opacity-60">{g.total}</span>
-              </button>
+              <li key={g.name} className="shrink-0">
+                <button type="button" className={chip(genre === g.name)} aria-pressed={genre === g.name} onClick={() => setFilter("genere", genre === g.name ? "" : g.name)}>
+                  {g.name} <span className="opacity-60">{g.total}</span>
+                </button>
+              </li>
             ))}
-          </div>
+          </ArrowRow>
         )}
         {filtering && (
           <button type="button" onClick={() => { setText(""); setParams(new URLSearchParams()); }} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold text-tv-bordeaux hover:bg-tv-bordeaux/10">
