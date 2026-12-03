@@ -1200,6 +1200,10 @@ export const ClubDelLibro = () => {
           <p className="mt-6 max-w-2xl text-lg text-tv-green-deep/75">
             Ogni mese scegliamo un libro, lo discutiamo e condividiamo impressioni, voti e recensioni. Puoi proporre titoli, votare quelli degli altri e prendere libri in prestito dalla nostra community.
           </p>
+          <Link to="/club-del-libro/libreria"
+            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm font-bold text-tv-green-deep hover:bg-tv-orange/20 transition-colors">
+            <Library size={16} aria-hidden="true" /> Libreria: tutti i libri proposti, per genere
+          </Link>
         </div>
       </section>
 

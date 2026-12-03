@@ -2868,6 +2868,24 @@ async def list_movies(kind: str = "tutti", genre: Optional[str] = None, q: Optio
             "counts": {"tutti": await db.movies.count_documents({}), "visti": await db.movies.count_documents({"watched": True})}}
 
 
+@api_router.get("/movies/rows")
+async def movie_rows(per_row: int = 18):
+    """Le file della cineteca, come quelle della ludoteca: una per ogni genere (i più numerosi prima),
+    poi i film ancora senza genere."""
+    await _sync_movies()
+    per_row = max(4, min(per_row, 48))
+    movies = await db.movies.find({}, _MOVIE_PUBLIC).sort([("watched", -1), ("proposals_count", -1), ("title", 1)]).to_list(3000)
+    by_genre: Dict[str, list] = {}
+    for m in movies:
+        by_genre.setdefault(m.get("genre") or "", []).append(m)
+    rows = [{"slug": g, "genre": g, "title": g, "total": len(items), "movies": items[:per_row]}
+            for g, items in sorted(by_genre.items(), key=lambda kv: (-len(kv[1]), kv[0])) if g]
+    if by_genre.get(""):
+        rows.append({"slug": "senza-genere", "title": "Senza genere", "total": len(by_genre[""]), "movies": by_genre[""]})
+    genres = [{"name": g, "total": len(items)} for g, items in sorted(by_genre.items(), key=lambda kv: kv[0]) if g]
+    return {"rows": rows, "genres": genres, "total": len(movies), "watched": sum(1 for m in movies if m.get("watched"))}
+
+
 @api_router.get("/movies/{slug}")
 async def get_movie(slug: str):
     movie = await db.movies.find_one({"slug": slug}, {"_id": 0, "key": 0, "search_text": 0, "added_by": 0})
@@ -5099,6 +5117,62 @@ async def get_book(book_id: str):
     if not doc:
         raise HTTPException(status_code=404, detail="Libro non trovato")
     return doc
+
+@api_router.get("/bookshelf/rows")
+async def bookshelf_rows():
+    """La libreria del Club del Libro, come la ludoteca: tutti i libri proposti finora e quelli letti dal club,
+    senza doppioni (stesso titolo), in una fila per ogni genere. I libri della biblioteca condivisa (le copie
+    da prestare) non ci sono: hanno la loro sezione."""
+    proposals = await db.proposals.find({}, {"_id": 0, "voters": 0, "pre_rush_voters": 0, "nome": 0, "cognome": 0}) \
+        .sort("proposed_month", -1).to_list(5000)
+    books = await db.books.find({"is_library_book": {"$ne": True}},
+                                {"_id": 0, "id": 1, "title": 1, "author": 1, "cover_url": 1, "genre": 1, "description": 1,
+                                 "status": 1, "reading_month": 1}).to_list(2000)
+    shelf: Dict[str, dict] = {}
+
+    def entry(title: str) -> Optional[dict]:
+        key = _search_text(title)
+        if not key:
+            return None
+        if key not in shelf:
+            shelf[key] = {"key": key, "title": title.strip(), "author": "", "cover_url": "", "genre": "", "description": "",
+                          "times_proposed": 0, "votes": 0, "months": [], "book_id": None, "status": None, "winner": False}
+        return shelf[key]
+
+    for b in books:  # i libri del club per primi: i loro dati sono quelli curati dall'admin
+        e = entry(b.get("title") or "")
+        if e is None:
+            continue
+        e.update({"book_id": b.get("id"), "status": b.get("status"), "title": (b.get("title") or "").strip()})
+        for f in ("author", "cover_url", "genre", "description"):
+            if b.get(f) and not e[f]:
+                e[f] = b[f]
+    for p in proposals:  # dalla più recente: i campi vuoti si completano con la proposta più nuova che li ha
+        e = entry(p.get("title") or "")
+        if e is None:
+            continue
+        e["times_proposed"] += 1
+        e["votes"] += p.get("votes") or 0
+        e["winner"] = e["winner"] or bool(p.get("is_winner"))
+        if p.get("proposed_month") and p["proposed_month"] not in e["months"]:
+            e["months"].append(p["proposed_month"])
+        for f in ("author", "cover_url", "genre", "description"):
+            if p.get(f) and not e[f]:
+                e[f] = p[f]
+
+    def order(e):  # prima i libri letti insieme, poi i più proposti e votati
+        return (0 if e["book_id"] else 1, -e["times_proposed"], -e["votes"], e["title"].lower())
+
+    by_genre: Dict[str, list] = {}
+    for e in shelf.values():
+        e["description"] = (e["description"] or "")[:600]
+        by_genre.setdefault((e["genre"] or "").strip(), []).append(e)
+    rows = [{"slug": make_slug(g) or "genere", "genre": g, "title": g, "total": len(items), "books": sorted(items, key=order)}
+            for g, items in sorted(by_genre.items(), key=lambda kv: (-len(kv[1]), kv[0].lower())) if g]
+    if by_genre.get(""):
+        rows.append({"slug": "senza-genere", "genre": "", "title": "Senza genere", "total": len(by_genre[""]),
+                     "books": sorted(by_genre[""], key=order)})
+    return {"rows": rows, "total": len(shelf), "read": sum(1 for e in shelf.values() if e["book_id"])}
 
 # ========== BOOK PROPOSALS: PUBLIC ==========
 

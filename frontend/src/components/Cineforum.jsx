@@ -1299,7 +1299,7 @@ export const Cineforum = () => {
             <WhatsAppCineforumLink />
             <Link to="/cineforum/cineteca"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm font-bold text-tv-green-deep hover:bg-tv-sky/30 transition-colors">
-              <Film size={16} aria-hidden="true" /> Cineteca
+              <Film size={16} aria-hidden="true" /> Cineteca: tutti i film proposti, per genere
             </Link>
           </div>
         </div>
