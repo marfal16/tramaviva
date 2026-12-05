@@ -136,6 +136,7 @@ export const buildPrintHtml = ({ ev, items, founderEmails, opts }) => {
 
   return `<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Partecipanti — ${esc(ev.title)}</title>
 <style>
   @page { size: A4 ${orientation}; margin: 14mm 12mm 16mm; @bottom-right { content: "Pagina " counter(page) " di " counter(pages); font: 8pt sans-serif; color: #777; } }
@@ -173,8 +174,27 @@ export const buildPrintHtml = ({ ev, items, founderEmails, opts }) => {
   .tag { vertical-align: 1px; display: inline-block; font-size: 6.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 0 4px; border-radius: 6px; border: .5px solid #555; color: #333; }
   .empty { color: #777; font-style: italic; padding: 20px 0; }
   footer { margin-top: 14px; font-size: 7.5pt; color: #888; border-top: .6px solid #ccc; padding-top: 5px; }
+  /* a schermo (es. smartphone, dove il foglio si apre in una scheda): barra con i pulsanti e tabella che scorre di lato */
+  .bar { display: none; }
+  @media screen {
+    body { padding: 0 12px 24px; }
+    .sheet { max-width: 277mm; margin: 0 auto; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #ddd; padding: 10px 0; margin-bottom: 12px; }
+    .bar p { flex: 1 1 100%; margin: 0; font-size: 12px; color: #555; }
+    .bar button { font: 600 15px/1 "Helvetica Neue", Arial, sans-serif; padding: 12px 16px; border-radius: 10px; border: 1px solid #052F17; background: #fff; color: #052F17; cursor: pointer; }
+    .bar button.primary { background: #052F17; color: #fff; flex: 1; }
+    .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .c-name { min-width: 45mm; }
+  }
+  @media print { .bar { display: none !important; } }
 </style></head>
 <body>
+  <div class="bar">
+    <button class="primary" type="button" onclick="window.print()">Stampa o salva PDF</button>
+    <button type="button" onclick="window.close()">Chiudi</button>
+    <p>Nella finestra di stampa scegli la stampante oppure «Salva come PDF». Il foglio esce in A4 ${orientation === "landscape" ? "orizzontale" : "verticale"}.</p>
+  </div>
+  <div class="sheet">
   <header>
     <div class="t">
       <div class="org">APS Trama Viva · Elenco partecipanti</div>
@@ -184,24 +204,51 @@ export const buildPrintHtml = ({ ev, items, founderEmails, opts }) => {
     <div class="meta">Stampato il<br>${esc(stamp)}</div>
   </header>
   <p class="summary">${summary}</p>
-  ${tableHtml || `<p class="empty">Nessun partecipante da stampare con le scelte fatte.</p>`}
+  ${tableHtml ? `<div class="scroll">${tableHtml}</div>` : `<p class="empty">Nessun partecipante da stampare con le scelte fatte.</p>`}
   <footer>Documento a uso interno dell'associazione: contiene dati personali, da non lasciare incustodito e da distruggere dopo l'evento.</footer>
+  </div>
 </body></html>`;
 };
 
-const printHtml = (html) => {
+// Su smartphone e tablet la stampa da una cornice nascosta non funziona (iPhone e molti Android stampano
+// tutta la pagina dell'admin): lì il foglio si apre in una scheda nuova, con i pulsanti per stampare o salvare il PDF.
+export const isTouchDevice = () => {
+  const ua = navigator.userAgent || "";
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+};
+
+const openInTab = (html) => {
+  const w = window.open("", "_blank");
+  if (!w) return false;
+  w.document.open(); w.document.write(html); w.document.close();
+  return true;
+};
+
+const printInFrame = (html) => {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
   document.body.appendChild(frame);
-  const doc = frame.contentWindow.document;
-  doc.open(); doc.write(html); doc.close();
-  const go = () => {
-    try { frame.contentWindow.focus(); frame.contentWindow.print(); }
-    catch { toast.error("Impossibile aprire la stampa."); }
-    setTimeout(() => frame.remove(), 1500);
-  };
-  go();
+  const win = frame.contentWindow;
+  win.document.open(); win.document.write(html); win.document.close();
+  // la cornice si toglie solo a stampa finita (con un limite, se il browser non avvisa)
+  let removed = false;
+  const cleanup = () => { if (!removed) { removed = true; frame.remove(); } };
+  win.addEventListener("afterprint", () => setTimeout(cleanup, 500));
+  setTimeout(cleanup, 120000);
+  try { win.focus(); win.print(); }
+  catch { cleanup(); toast.error("Impossibile aprire la stampa."); }
+};
+
+// true se il foglio è partito (stampa o nuova scheda)
+const printHtml = (html) => {
+  if (isTouchDevice()) {
+    if (openInTab(html)) return true;
+    toast.error("Il browser ha bloccato la nuova scheda: consenti i pop-up per questo sito e riprova.");
+    return false;
+  }
+  printInFrame(html);
+  return true;
 };
 
 const Toggle = ({ checked, onChange, label, hint, disabled }) => (
@@ -242,10 +289,10 @@ export const PrintSignupsModal = ({ ev, items, founderEmails, isPastEvent, onClo
   const setCol = (k) => (v) => setCols(p => ({ ...p, [k]: v }));
   const nothing = !include.confirmed && !include.pending && !include.waitlist;
   const wideCols = ["email", "notes", "signature"].filter(k => cols[k]).length;
+  const touch = useMemo(() => isTouchDevice(), []);
 
   const doPrint = () => {
-    printHtml(buildPrintHtml({ ev, items, founderEmails, opts: { include, cols, sort, orientation } }));
-    onClose();
+    if (printHtml(buildPrintHtml({ ev, items, founderEmails, opts: { include, cols, sort, orientation } }))) onClose();
   };
 
   const seg = (value, current, set, label) => (
@@ -258,7 +305,7 @@ export const PrintSignupsModal = ({ ev, items, founderEmails, isPastEvent, onClo
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={e => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="print-title"
-        className="bg-white rounded-t-[2rem] sm:rounded-[2rem] w-full sm:max-w-lg shadow-2xl overflow-hidden max-h-[95vh] flex flex-col">
+        className="bg-white rounded-t-[2rem] sm:rounded-[2rem] w-full sm:max-w-lg shadow-2xl overflow-hidden max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] flex flex-col">
         <div className="bg-tv-green-deep px-6 py-4 flex items-center justify-between flex-shrink-0">
           <div className="min-w-0">
             <p className="text-tv-cream/60 text-[10px] font-bold uppercase tracking-wider">Stampa partecipanti</p>
@@ -267,7 +314,7 @@ export const PrintSignupsModal = ({ ev, items, founderEmails, isPastEvent, onClo
           <button onClick={onClose} aria-label="Chiudi" className="p-2 rounded-full hover:bg-tv-cream/10 text-tv-cream/60 hover:text-tv-cream ml-3 shrink-0"><X size={16}/></button>
         </div>
 
-        <div className="p-5 space-y-5 overflow-y-auto">
+        <div className="p-5 space-y-5 overflow-y-auto flex-1 min-h-0 overscroll-contain">
           <fieldset>
             <legend className="block text-[10px] font-bold uppercase tracking-wider text-tv-green-deep/40 mb-1.5">Chi stampare</legend>
             <div className="grid gap-1.5">
@@ -311,14 +358,20 @@ export const PrintSignupsModal = ({ ev, items, founderEmails, isPastEvent, onClo
             </div>
           </div>
 
-          <div className="flex gap-2 justify-end pt-1">
-            <button onClick={onClose} className="px-4 py-2 rounded-xl border border-tv-green-deep/20 text-sm text-tv-green-deep/50 hover:bg-tv-cream/60">Annulla</button>
+        </div>
+
+        {/* pulsanti sempre visibili in fondo, anche su schermi piccoli */}
+        <div className="flex-shrink-0 border-t border-tv-green-deep/10 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="flex gap-2 justify-end">
+            <button onClick={onClose} className="flex-1 sm:flex-none px-4 py-3 sm:py-2 rounded-xl border border-tv-green-deep/20 text-sm text-tv-green-deep/60 hover:bg-tv-cream/60">Annulla</button>
             <button onClick={doPrint} disabled={nothing}
-              className="px-5 py-2 rounded-xl bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green disabled:opacity-50 flex items-center gap-2">
-              <Printer size={14}/> Stampa
+              className="flex-[2] sm:flex-none px-5 py-3 sm:py-2 rounded-xl bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green disabled:opacity-50 flex items-center justify-center gap-2">
+              <Printer size={14}/> {touch ? "Apri il foglio" : "Stampa"}
             </button>
           </div>
-          <p className="text-[11px] text-tv-green-deep/40 text-right -mt-3">Dalla finestra di stampa puoi anche salvare in PDF.</p>
+          <p className="mt-1.5 text-[11px] text-tv-green-deep/45 text-center sm:text-right">
+            {touch ? "Si apre in una nuova scheda: da lì stampi o salvi il PDF." : "Dalla finestra di stampa puoi anche salvare in PDF."}
+          </p>
         </div>
       </div>
     </div>
