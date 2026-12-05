@@ -61,7 +61,10 @@ export const buildPrintHtml = ({ ev, items, founderEmails, opts }) => {
   let counter = 0;
   const totals = { confirmed: 0, pending: 0, waitlist: 0 };
   let toCollect = 0;
+  const row = (cls, cells) => `<tr class="${cls}">${colDefs.map(c => `<td class="${c.cls}">${cells[c.key] ?? ""}</td>`).join("")}</tr>`;
+  const box = `<span class="box"></span>`;
 
+  // Un'unica tabella per tutte le sezioni: le colonne restano allineate e l'intestazione si ripete a ogni pagina.
   const sectionsHtml = SECTIONS.filter(sec => include[sec.key]).map(sec => {
     const bookings = items.filter(s => statusOf(s) === sec.key).sort(sort === "date" ? byDate : byName);
     if (bookings.length === 0) return "";
@@ -70,59 +73,55 @@ export const buildPrintHtml = ({ ev, items, founderEmails, opts }) => {
     bookings.forEach(s => {
       const isFounder = s.is_member && founderEmails.has((s.email || "").toLowerCase());
       const tags = [
-        s.is_collaboratore && `<span class="tag tag-collab">Collaboratore</span>`,
-        isFounder && `<span class="tag tag-founder">Fondatore</span>`,
-        s.is_member && !isFounder && `<span class="tag tag-member">Socio</span>`,
+        s.is_collaboratore && `<span class="tag">Collaboratore</span>`,
+        isFounder && `<span class="tag">Fondatore</span>`,
+        s.is_member && !isFounder && `<span class="tag">Socio</span>`,
       ].filter(Boolean).join(" ");
       const guests = s.ospiti || [];
       // persone della prenotazione: di solito 1 + accompagnatori, ma num_persone fa fede se maggiore
       const extra = Math.max(0, (s.num_persone || 1) - 1 - guests.length);
+      const party = guests.length || extra ? ` <span class="sub">· ${s.num_persone || 1} persone</span>` : "";
       if (s.metodo_pagamento && !s.payment_completed && sec.key !== "waitlist") toCollect++;
 
       counter++; people++;
-      const cells = {
-        check: `<span class="box"></span>`,
+      rows.push(row("main", {
+        check: box,
         n: counter,
-        name: `<div class="nm">${esc(s.name)}</div>${tags ? `<div class="tags">${tags}</div>` : ""}${
-          guests.length || extra ? `<div class="sub">${s.num_persone || 1} persone in tutto</div>` : ""}`,
+        name: `<span class="nm">${esc(s.name)}</span>${tags ? ` ${tags}` : ""}${party}`,
         phone: esc(s.phone),
         email: `<span class="mail">${esc(s.email)}</span>`,
         option: esc(s.opzione_scelta),
         payment: paymentText(s),
         notes: esc(s.message),
-        signature: "",
-      };
-      rows.push(`<tr class="main">${colDefs.map(c => `<td class="${c.cls}">${cells[c.key] ?? ""}</td>`).join("")}</tr>`);
-
+      }));
       guests.forEach(g => {
         counter++; people++;
-        const gc = {
-          check: `<span class="box"></span>`,
+        rows.push(row("guest-row", {
+          check: box,
           n: counter,
-          name: `<div class="nm guest">${esc(`${g.nome || ""} ${g.cognome || ""}`.trim())}</div><div class="sub">con ${esc(s.name)}</div>`,
+          name: `<span class="nm guest">${esc(`${g.nome || ""} ${g.cognome || ""}`.trim())}</span> <span class="sub">con ${esc(s.name)}</span>`,
           phone: esc(g.phone),
           email: `<span class="mail">${esc(g.email)}</span>`,
           option: esc(g.opzione_scelta),
-          payment: "", notes: "", signature: "",
-        };
-        rows.push(`<tr class="guest-row">${colDefs.map(c => `<td class="${c.cls}">${gc[c.key] ?? ""}</td>`).join("")}</tr>`);
+        }));
       });
       for (let i = 0; i < extra; i++) {
         counter++; people++;
-        const xc = { check: `<span class="box"></span>`, n: counter, name: `<div class="nm guest">Accompagnatore</div><div class="sub">con ${esc(s.name)}</div>` };
-        rows.push(`<tr class="guest-row">${colDefs.map(c => `<td class="${c.cls}">${xc[c.key] ?? ""}</td>`).join("")}</tr>`);
+        rows.push(row("guest-row", { check: box, n: counter, name: `<span class="nm guest">Accompagnatore</span> <span class="sub">con ${esc(s.name)}</span>` }));
       }
     });
     totals[sec.key] = people;
     return `
-      <section>
-        <h2>${sec.title} <span class="count">${people} ${people === 1 ? "persona" : "persone"}</span></h2>
-        <table>
-          <thead><tr>${colDefs.map(c => `<th class="${c.cls}">${c.label}</th>`).join("")}</tr></thead>
-          <tbody>${rows.join("")}</tbody>
-        </table>
-      </section>`;
+      <tbody>
+        <tr class="sec"><th colspan="${colDefs.length}">${sec.title} <span class="count">${people} ${people === 1 ? "persona" : "persone"}</span></th></tr>
+        ${rows.join("")}
+      </tbody>`;
   }).join("");
+  const tableHtml = sectionsHtml && `
+    <table>
+      <thead><tr>${colDefs.map(c => `<th class="${c.cls}">${c.label}</th>`).join("")}</tr></thead>
+      ${sectionsHtml}
+    </table>`;
 
   const maxP = ev.max_participants;
   const where = [ev.time, ev.location].filter(Boolean).map(esc).join(" · ");
@@ -151,28 +150,27 @@ export const buildPrintHtml = ({ ev, items, founderEmails, opts }) => {
   header .when { font-size: 10pt; color: #333; }
   header .meta { text-align: right; font-size: 8pt; color: #666; white-space: nowrap; }
   .summary { font-size: 9pt; color: #333; margin: 0 0 12px; }
-  section { margin-bottom: 16px; }
-  h2 { font-size: 11pt; color: #000; margin: 0 0 5px; break-after: avoid; }
-  h2 .count { font-weight: 400; color: #666; font-size: 9pt; margin-left: 6px; }
-  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table { width: 100%; border-collapse: collapse; }
   thead { display: table-header-group; }
-  th { text-align: left; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .06em; color: #555; border-bottom: 1px solid #000; padding: 4px 5px; }
-  td { border-bottom: .6px solid #ccc; padding: 5px 5px; vertical-align: top; }
+  thead th { text-align: left; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .06em; color: #555; border-bottom: 1px solid #000; padding: 3px 6px; }
+  tr.sec th { text-align: left; font-size: 11pt; color: #000; padding: 12px 6px 4px; border-bottom: 1px solid #000; }
+  tbody:first-of-type tr.sec th { padding-top: 6px; }
+  tr.sec .count { font-weight: 400; color: #666; font-size: 9pt; margin-left: 6px; }
+  tr.sec { break-after: avoid; }
+  td { border-bottom: .5px solid #bbb; padding: 4px 6px; vertical-align: top; line-height: 1.3; }
   tr { break-inside: avoid; }
   tr.guest-row td { border-bottom-style: dotted; }
-  tr.guest-row .c-name { padding-left: 16px; }
-  /* larghezze fisse: le colonne restano allineate fra una sezione e l'altra; le note prendono lo spazio che avanza */
-  .c-check { width: 22px; } .c-n { width: 26px; color: #777; text-align: right; }
-  .c-name { width: 24%; } .c-phone { width: 13%; } .c-email { width: 20%; }
-  .c-opt { width: 12%; } .c-pay { width: 14%; font-size: 8.5pt; } .c-notes { font-size: 8.5pt; }
-  .c-sign { width: 15%; }
-  td { overflow-wrap: anywhere; }
-  .box { display: inline-block; width: 11px; height: 11px; border: 1.2px solid #333; border-radius: 2px; margin-top: 1px; }
+  tr.guest-row .c-name { padding-left: 20px; }
+  /* le colonne dei dettagli si stringono sul loro contenuto; nome (e note, se ci sono) prendono lo spazio che resta */
+  .c-check, .c-n, .c-phone, .c-email, .c-opt, .c-pay { width: 1%; white-space: nowrap; }
+  .c-check { padding-right: 2px; } td.c-n { color: #777; text-align: right; padding-left: 4px; }
+  td.c-pay, td.c-notes, td.c-email { font-size: 8.5pt; }
+  .c-notes { min-width: 40mm; }
+  .c-sign { width: 38mm; }
+  .box { display: inline-block; width: 11px; height: 11px; border: 1px solid #000; border-radius: 2px; vertical-align: -1px; }
   .nm { font-weight: 700; } .nm.guest { font-weight: 400; }
-  .sub { font-size: 7.5pt; color: #777; }
-  .mail { word-break: break-all; font-size: 8.5pt; }
-  .tags { margin-top: 1px; }
-  .tag { display: inline-block; font-size: 6.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 0 4px; border-radius: 6px; border: .5px solid #555; color: #333; }
+  .sub { font-size: 8pt; color: #666; }
+  .tag { vertical-align: 1px; display: inline-block; font-size: 6.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 0 4px; border-radius: 6px; border: .5px solid #555; color: #333; }
   .empty { color: #777; font-style: italic; padding: 20px 0; }
   footer { margin-top: 14px; font-size: 7.5pt; color: #888; border-top: .6px solid #ccc; padding-top: 5px; }
 </style></head>
@@ -186,7 +184,7 @@ export const buildPrintHtml = ({ ev, items, founderEmails, opts }) => {
     <div class="meta">Stampato il<br>${esc(stamp)}</div>
   </header>
   <p class="summary">${summary}</p>
-  ${sectionsHtml || `<p class="empty">Nessun partecipante da stampare con le scelte fatte.</p>`}
+  ${tableHtml || `<p class="empty">Nessun partecipante da stampare con le scelte fatte.</p>`}
   <footer>Documento a uso interno dell'associazione: contiene dati personali, da non lasciare incustodito e da distruggere dopo l'evento.</footer>
 </body></html>`;
 };
