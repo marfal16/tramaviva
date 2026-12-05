@@ -1,7 +1,16 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { BookOpen, Film, Loader2, Check, Search } from "lucide-react";
+import { BookOpen, Dices, Film, Loader2, Check, Search } from "lucide-react";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+
+// Copertina nei suggerimenti: se il catalogo non ce l'ha (immagine che non si carica) resta l'icona
+const Thumb = ({ src, Icon }) => {
+  const [broken, setBroken] = useState(false);
+  const box = "w-9 h-[3.25rem] rounded-md shrink-0 bg-tv-cream";
+  return src && !broken
+    ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} className={`${box} object-cover`} />
+    : <span className={`${box} flex items-center justify-center text-tv-green-deep/30`}><Icon size={16} aria-hidden="true" /></span>;
+};
 
 // Campo "Titolo" dei moduli di proposta: mentre il socio scrive, cerca il libro (Open Library, Wikipedia)
 // o il film (TMDB) e, scelto il risultato giusto, passa a onPick tutti i dati per riempire il resto del modulo.
@@ -17,7 +26,7 @@ const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, classNa
   const [typed, setTyped] = useState(searchNow); // si cerca quando il titolo l'ha scritto il socio (o già scritto altrove)
   const reqId = useRef(0);
   const listId = useId();
-  const Icon = type === "movie" ? Film : BookOpen;
+  const Icon = type === "movie" ? Film : type === "game" ? Dices : BookOpen;
 
   useEffect(() => {
     const q = (value || "").trim();
@@ -112,13 +121,11 @@ const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, classNa
                 onClick={() => choose(r)}
                 disabled={!!loadingPick}
                 className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${i === active ? "bg-tv-sky/25" : "hover:bg-tv-sky/15"}`}>
-                {r.thumb
-                  ? <img src={r.thumb} alt="" loading="lazy" className="w-9 h-[3.25rem] object-cover rounded-md shrink-0 bg-tv-cream" />
-                  : <span className="w-9 h-[3.25rem] rounded-md shrink-0 bg-tv-cream flex items-center justify-center text-tv-green-deep/30"><Icon size={16} aria-hidden="true" /></span>}
+                <Thumb src={r.thumb} Icon={Icon} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-bold text-tv-green-deep line-clamp-2">{r.title}</span>
                   <span className="block text-xs text-tv-green-deep/70 truncate">
-                    {[r.author || r.original_title, r.year].filter(Boolean).join(" · ")}
+                    {[r.author || r.original_title || r.subtitle, r.year].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {loadingPick === (r.id || r.title) && <Loader2 size={15} className="animate-spin text-tv-green-deep/60 shrink-0" aria-hidden="true" />}
@@ -141,7 +148,7 @@ const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, classNa
           <Check size={13} className="mt-px shrink-0 text-tv-green" aria-hidden="true" />
           <span>
             {missingOnly ? "Abbiamo completato i campi vuoti" : "Abbiamo compilato gli altri campi"}
-            {type === "movie" ? " con i dati di TMDB" : ""}: dai un'occhiata e correggi se serve.
+            {type === "movie" ? " con i dati di TMDB" : type === "game" ? " con i dati di Wikidata" : ""}: dai un'occhiata e correggi se serve.
           </span>
         </p>
       ) : !typed && (value || "").trim().length >= 2 ? (
@@ -154,7 +161,9 @@ const CatalogTitleInput = ({ id, type = "book", value, onChange, onPick, classNa
         <p className="mt-1.5 text-[11px] text-tv-green-deep/55">
           {type === "movie"
             ? "Scegli il film dall'elenco: regista, genere, trama, locandina e trailer si compilano da soli."
-            : "Scegli il libro dall'elenco: autore, genere, trama e copertina si compilano da soli."}
+            : type === "game"
+              ? "Scegli il gioco dall'elenco: giocatori, durata e foto si compilano da soli (quando Wikidata li conosce)."
+              : "Scegli il libro dall'elenco: autore, genere, trama e copertina si compilano da soli."}
         </p>
       )}
     </div>

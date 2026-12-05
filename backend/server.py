@@ -2492,6 +2492,21 @@ class LocalGameIn(BaseModel):
     playtime_min: Optional[int] = Field(default=None, ge=1, le=10000)
     playtime_max: Optional[int] = Field(default=None, ge=1, le=10000)
     image_data: Optional[str] = Field(default=None, max_length=8_000_000)
+    # dati presi da Wikidata scegliendo il gioco dall'elenco (ricerca nel catalogo)
+    year: Optional[int] = Field(default=None, ge=1000, le=2100)
+    age_min: Optional[int] = Field(default=None, ge=0, le=99)
+    designers: List[str] = Field(default_factory=list, max_length=6)
+    cover_url: Optional[str] = Field(default=None, max_length=600)
+    cover_credit: Optional[str] = Field(default=None, max_length=300)
+    wikidata_id: Optional[str] = Field(default=None, pattern=r"^Q\d{1,12}$")
+
+    @field_validator("cover_url")
+    @classmethod
+    def _only_commons(cls, v):
+        # solo foto di Wikimedia Commons: il modulo pubblico non deve salvare indirizzi qualsiasi
+        if v and not v.startswith(("https://commons.wikimedia.org/wiki/Special:FilePath/", "https://upload.wikimedia.org/")):
+            raise ValueError("Foto non valida")
+        return v or None
 
 
 async def _game_adder(authorization: Optional[str], booking_tokens: Optional[str]) -> Optional[str]:
@@ -2539,11 +2554,15 @@ async def add_local_boardgame(body: LocalGameIn, authorization: Optional[str] = 
     pmin, pmax = body.players_min, body.players_max
     if pmin and pmax and pmin > pmax:
         pmin, pmax = pmax, pmin
-    cover = None
+    cover, credit = None, None
     if body.image_data:
         if not body.image_data.startswith("data:image/"):
             raise HTTPException(status_code=400, detail="La foto non è un'immagine.")
         cover = await _upload_to_cloudinary(body.image_data, folder="tramaviva/boardgames-soci")
+    elif body.cover_url:
+        # la foto di Wikimedia Commons si ricopia su Cloudinary; se non si può, si usa quella di Commons
+        cover = await _upload_to_cloudinary(body.cover_url, folder="tramaviva/boardgames-soci") or body.cover_url
+        credit = (body.cover_credit or "Wikimedia Commons").strip()[:300]
     base = make_slug(title)[:60].strip("-") or "gioco"
     slug = f"tv-{base}"
     while await db.boardgames.find_one({"slug": slug}, {"_id": 0, "slug": 1}):
@@ -2553,6 +2572,8 @@ async def add_local_boardgame(body: LocalGameIn, authorization: Optional[str] = 
         "slug": slug, "title": title, "alt_titles": [], "search_text": text, "source": "local", "status": "provisional",
         "players_min": pmin, "players_max": pmax, "playtime_min": body.playtime_min, "playtime_max": body.playtime_max,
         "categories": [], "popularity": 0, "cover_cdn": cover, "added_by": adder, "created_at": now, "updated_at": now,
+        "year": body.year, "age_min": body.age_min, "designers": [d.strip()[:80] for d in body.designers if d.strip()],
+        "cover_credit": credit, "wikidata_id": body.wikidata_id,
     }
     await db.boardgames.insert_one(dict(doc))
     return {"game": {k: doc.get(k) for k in _GAME_PUBLIC if k != "_id"}, "existing": False}
@@ -4935,11 +4956,13 @@ class CatalogDetailsRequest(BaseModel):
     description: str = Field(default="", max_length=3000)
     genre: str = Field(default="", max_length=60)
     pages: Optional[int] = None
+    isbns: List[str] = Field(default_factory=list, max_length=6)   # edizioni trovate nell'OPAC SBN
+    ol_id: str = Field(default="", max_length=60)                  # la stessa opera su Open Library
 
 
 @api_router.get("/catalog/search")
 async def catalog_search(q: str, type: str = "book"):
-    """Mentre il socio scrive il titolo nel modulo di proposta: libri (Open Library, Google Books) o film (TMDB)."""
+    """Mentre il socio scrive il titolo: libri (Open Library, Google Books), film (TMDB) o giochi (Wikidata)."""
     q = (q or "").strip()[:120]
     if len(q) < 2:
         return {"results": []}
@@ -4949,6 +4972,8 @@ async def catalog_search(q: str, type: str = "book"):
             if results is None:
                 raise HTTPException(status_code=503, detail="Ricerca film non configurata")
             return {"results": results}
+        if type == "game":
+            return {"results": await catalog_service.search_games(q) or []}
         return {"results": await catalog_service.search_books(q)}
     except HTTPException:
         raise
@@ -4963,6 +4988,8 @@ async def catalog_details(payload: CatalogDetailsRequest):
     try:
         if payload.type == "movie":
             data = await catalog_service.movie_details(payload.id)
+        elif payload.type == "game":
+            data = await catalog_service.game_details(payload.id)
         else:
             data = await catalog_service.book_details(payload.model_dump())
     except Exception as e:

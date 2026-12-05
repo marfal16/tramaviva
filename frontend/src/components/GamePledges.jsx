@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import axios from "axios";
+import CatalogTitleInput from "./CatalogTitleInput";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Dices, Plus, Search, Users, Clock, X, Loader2, Heart, HandHelping, PackageCheck, Camera } from "lucide-react";
@@ -169,7 +170,23 @@ const AddGameForm = ({ initialName, onCreated, onCancel, authHeaders }) => {
   const [players, setPlayers] = useState(null);
   const [time, setTime] = useState(null);
   const [photo, setPhoto] = useState(null);
+  const [found, setFound] = useState(null); // dati del gioco scelto da Wikidata
   const [busy, setBusy] = useState(false);
+  // giocatori e durata esatti presi dal catalogo diventano una scelta in più, già selezionata
+  const playerChoices = found?.playerChoice && !PLAYER_CHOICES.some((c) => c[0] === found.playerChoice[0]) ? [found.playerChoice, ...PLAYER_CHOICES] : PLAYER_CHOICES;
+  const timeChoices = found?.timeChoice && !TIME_CHOICES.some((c) => c[0] === found.timeChoice[0]) ? [found.timeChoice, ...TIME_CHOICES] : TIME_CHOICES;
+  const pickFromCatalog = (d) => {
+    const pLabel = d.players_min && d.players_max ? (d.players_min === d.players_max ? `${d.players_min}` : `${d.players_min}–${d.players_max}`) : null;
+    const tLabel = d.playtime_min ? (d.playtime_max && d.playtime_max !== d.playtime_min ? `${d.playtime_min}–${d.playtime_max} min` : `${d.playtime_min} min`) : null;
+    setName(d.title || name);
+    setFound({
+      ...d,
+      playerChoice: pLabel ? [pLabel, d.players_min, d.players_max] : null,
+      timeChoice: tLabel ? [tLabel, d.playtime_min, d.playtime_max || d.playtime_min] : null,
+    });
+    if (pLabel) setPlayers(pLabel);
+    if (tLabel) setTime(tLabel);
+  };
   const choice = (active) => `px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
     active ? "bg-tv-green-deep text-tv-cream border-tv-green-deep" : "bg-white text-tv-green-deep border-tv-green-deep/15 hover:border-tv-green-deep/40"}`;
 
@@ -182,11 +199,18 @@ const AddGameForm = ({ initialName, onCreated, onCancel, authHeaders }) => {
     if (name.trim().length < 2) { toast.error("Scrivi il nome del gioco."); return; }
     setBusy(true);
     try {
-      const p = PLAYER_CHOICES.find((c) => c[0] === players);
-      const t = TIME_CHOICES.find((c) => c[0] === time);
+      const p = playerChoices.find((c) => c[0] === players);
+      const t = timeChoices.find((c) => c[0] === time);
+      const extra = found ? {
+        year: found.year || undefined, age_min: found.age_min ?? undefined, designers: found.designers || [],
+        cover_url: !photo && found.cover_url ? found.cover_url : undefined,
+        cover_credit: !photo && found.cover_url ? found.cover_credit : undefined,
+        wikidata_id: found.wikidata_id || undefined,
+      } : {};
       const tokens = getAllBookingTokens();
       const r = await axios.post(`${API}/boardgames`, {
         title: name.trim(), players_min: p?.[1], players_max: p?.[2], playtime_min: t?.[1], playtime_max: t?.[2], image_data: photo || undefined,
+        ...extra,
       }, { headers: { ...authHeaders, ...(await recaptchaHeaders("add_game")), ...(tokens.length ? { "X-Booking-Tokens": tokens.join(",") } : {}) } });
       if (r.data.existing) toast.info(`C'era già: ${r.data.game.title}. Usiamo quello.`);
       await onCreated(r.data.game);
@@ -208,21 +232,33 @@ const AddGameForm = ({ initialName, onCreated, onCancel, authHeaders }) => {
       </div>
       <div>
         <label htmlFor="add-game-name" className="text-xs font-bold text-tv-green-deep">Nome del gioco</label>
-        <input id="add-game-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120}
-          className="mt-1 w-full px-4 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm text-tv-green-deep focus:outline-none focus:ring-2 focus:ring-tv-orange" />
+        <div className="mt-1">
+          <CatalogTitleInput id="add-game-name" type="game" searchNow value={name}
+            onChange={(v) => { setName(v); setFound(null); }} onPick={pickFromCatalog}
+            className="w-full px-4 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm text-tv-green-deep focus:outline-none focus:ring-2 focus:ring-tv-orange" />
+        </div>
       </div>
       <fieldset>
         <legend className="text-xs font-bold text-tv-green-deep">Per quanti giocatori? <span className="font-normal text-tv-green-deep/55">(facoltativo)</span></legend>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {PLAYER_CHOICES.map(([l]) => <button key={l} type="button" aria-pressed={players === l} className={choice(players === l)} onClick={() => setPlayers(players === l ? null : l)}>{l}</button>)}
+          {playerChoices.map(([l]) => <button key={l} type="button" aria-pressed={players === l} className={choice(players === l)} onClick={() => setPlayers(players === l ? null : l)}>{l}</button>)}
         </div>
       </fieldset>
       <fieldset>
         <legend className="text-xs font-bold text-tv-green-deep">Quanto dura una partita? <span className="font-normal text-tv-green-deep/55">(facoltativo)</span></legend>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {TIME_CHOICES.map(([l]) => <button key={l} type="button" aria-pressed={time === l} className={choice(time === l)} onClick={() => setTime(time === l ? null : l)}>{l}</button>)}
+          {timeChoices.map(([l]) => <button key={l} type="button" aria-pressed={time === l} className={choice(time === l)} onClick={() => setTime(time === l ? null : l)}>{l}</button>)}
         </div>
       </fieldset>
+      {!photo && found?.cover_url && (
+        <div className="flex items-start gap-3">
+          <img src={found.cover_url} alt="" className="w-16 h-16 object-cover rounded-lg bg-white" />
+          <p className="text-[11px] text-tv-green-deep/65 leading-snug">
+            Useremo questa foto presa da Wikimedia Commons, se non ne metti una tua.<br />
+            <span className="text-tv-green-deep/50">{found.cover_credit}</span>
+          </p>
+        </div>
+      )}
       <div className="flex items-center gap-3">
         {photo ? <img src={photo} alt="Foto della scatola" className="w-12 h-16 object-cover rounded-lg" /> : null}
         <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold bg-white border border-tv-green-deep/15 text-tv-green-deep cursor-pointer hover:border-tv-green-deep/40">
