@@ -585,9 +585,9 @@ export const EventoDettaglio = () => {
             </div>
 
             {/* Informazioni e prenotazione: sul telefono i due blocchi si inseriscono nel racconto (vedi order-*) */}
-            <aside className="contents md:block md:col-span-5 md:space-y-5" aria-label="Quando, dove e prenotazione">
+            <aside className="contents md:block md:col-span-5 md:space-y-5" aria-label="Riepilogo e prenotazione">
               <div className="order-2 bg-tv-green-deep text-tv-cream rounded-[2rem] p-7" data-testid="event-detail-info">
-                <div className="text-xs font-bold uppercase tracking-widest opacity-75">Quando</div>
+                <div className="text-xs font-bold uppercase tracking-widest opacity-75">Riepilogo</div>
                 <div className="mt-1 font-display font-black text-2xl capitalize">
                   {fmtDate(event.date)}
                 </div>
@@ -625,8 +625,15 @@ export const EventoDettaglio = () => {
                   )}
                   
                   {event.contributo > 0 ? (
-                    <div className="flex items-center gap-2">
-                      💶 Contributo: {event.contributo}€
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2">
+                        💶 Contributo: {event.contributo}€
+                      </div>
+                      {event.contributo_note && event.contributo_note !== "Da versare direttamente alla struttura" && (
+                        <p className="text-xs opacity-75 leading-snug pl-[22px]" data-testid="event-detail-contributo-note">
+                          {event.contributo_note}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <div className="flex items-center gap-2">
@@ -1136,8 +1143,6 @@ export const EventoDettaglio = () => {
                             <span className="font-black text-tv-green-deep whitespace-nowrap">💶 {event.contributo}€</span>{" "}
                             a persona, da versare direttamente alla struttura
                           </p>
-                        ) : event.contributo_note ? (
-                          <p className="text-xs text-tv-green-deep/75 italic">📝 {event.contributo_note}</p>
                         ) : null}
                         {event.non_rimborsabile && (
                           <div className="p-3 rounded-2xl bg-tv-orange/20 border border-tv-orange/40 text-xs text-tv-green-deep font-semibold">
