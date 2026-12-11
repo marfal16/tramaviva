@@ -5544,12 +5544,43 @@ async def admin_update_film_proposal(proposal_id: str, payload: dict):
         raise HTTPException(status_code=404, detail="Proposta non trovata")
     return await db.film_proposals.find_one({"id": proposal_id}, {"_id": 0})
 
+async def _add_film_winners_to_catalog(winners: list, month: Optional[str]) -> list:
+    """Mette i film vincitori nel catalogo del Cineforum come «in visione» (se non ci sono già):
+    è da lì che la pagina e il riquadro dei club leggono «Stiamo guardando»."""
+    created = []
+    for w in winners:
+        if not w or not w.get("id") or await db.films.find_one({"from_proposal_id": w["id"]}, {"_id": 0, "id": 1}):
+            continue
+        await db.films.insert_one({
+            "id": str(uuid.uuid4()),
+            "title": w.get("title", ""),
+            "director": w.get("director", ""),
+            "cover_url": w.get("cover_url"),
+            "genre": w.get("genre"),
+            "status": "in_visione",
+            "screening_month": month,
+            "description": w.get("description"),
+            "trailer_url": w.get("trailer_url"),
+            "discussion_topics": w.get("discussion_topics"),
+            "external_reviews": w.get("external_reviews", []),
+            "from_proposal_id": w["id"],
+            "linked_event_ids": [],
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        created.append(w.get("title", ""))
+    return created
+
+
 @api_router.post("/admin/cineforum-config/{month}/proclaim-winner", dependencies=[Depends(require_admin)])
 async def proclaim_film_winner_month(month: str):
-    """Trova il film con più voti del mese e lo segna come vincitore (idempotente)."""
+    """Trova il film con più voti del mese, lo segna come vincitore e lo mette nel catalogo come «in visione»
+    (idempotente). Se il mese era già proclamato, controlla solo che i vincitori siano nel catalogo."""
     config = await db.cineforum_config.find_one({"month": month})
     if config and config.get("winner_proclaimed"):
-        return {"ok": True, "already_proclaimed": True}
+        ids = config.get("winner_ids") or ([config["winner_id"]] if config.get("winner_id") else [])
+        winners = await db.film_proposals.find({"id": {"$in": ids}}, {"_id": 0}).to_list(20)
+        created = await _add_film_winners_to_catalog(winners, month)
+        return {"ok": True, "already_proclaimed": True, "created_in_catalog": created}
 
     rush_active = config.get("rush_finale_active", False) if config else False
     query = {"proposed_month": month}
@@ -5572,22 +5603,24 @@ async def proclaim_film_winner_month(month: str):
         {"proposed_month": month, "id": {"$nin": winner_ids}},
         {"$set": {"is_winner": False}}
     )
+    created = await _add_film_winners_to_catalog(winners, month)
     await db.cineforum_config.update_one(
         {"month": month},
         {"$set": {"month": month, "winner_proclaimed": True, "winner_ids": winner_ids}},
         upsert=True,
     )
-    return {"ok": True, "winners": [w["title"] for w in winners]}
+    return {"ok": True, "winners": [w["title"] for w in winners], "created_in_catalog": created}
 
 @api_router.post("/admin/film-proposals/{proposal_id}/mark-winner", dependencies=[Depends(require_admin)])
 async def mark_film_winner(proposal_id: str):
-    proposal = await db.film_proposals.find_one({"id": proposal_id}, {"_id": 0, "proposed_month": 1})
+    proposal = await db.film_proposals.find_one({"id": proposal_id}, {"_id": 0})
     if not proposal:
         raise HTTPException(status_code=404, detail="Proposta non trovata")
     month = proposal.get("proposed_month")
     if month:
         await db.film_proposals.update_many({"proposed_month": month}, {"$set": {"is_winner": False}})
     await db.film_proposals.update_one({"id": proposal_id}, {"$set": {"is_winner": True}})
+    await _add_film_winners_to_catalog([proposal], month)
     if month:
         await db.cineforum_config.update_one(
             {"month": month},
@@ -6192,28 +6225,7 @@ async def proclaim_film_winner(month: str):
         {"$set": {"is_winner": True}}
     )
 
-    created_titles = []
-    for w in winners:
-        existing = await db.films.find_one({"from_proposal_id": w["id"]})
-        if not existing:
-            new_film = {
-                "id": str(uuid.uuid4()),
-                "title": w["title"],
-                "director": w["director"],
-                "cover_url": w.get("cover_url"),
-                "genre": w.get("genre"),
-                "status": "in_visione",
-                "screening_month": month,
-                "description": w.get("description"),
-                "trailer_url": w.get("trailer_url"),
-                "discussion_topics": w.get("discussion_topics"),
-                "external_reviews": w.get("external_reviews", []),
-                "from_proposal_id": w["id"],
-                "linked_event_ids": [],
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            }
-            await db.films.insert_one(new_film)
-            created_titles.append(w["title"])
+    created_titles = await _add_film_winners_to_catalog(winners, month)
 
     await db.cineforum_config.update_one(
         {"month": month},

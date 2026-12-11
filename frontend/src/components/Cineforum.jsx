@@ -1375,13 +1375,18 @@ export const CineforumTeaser = () => {
   const [current, setCurrent] = useState(null);
 
   useEffect(() => {
-    fetch(`${BACKEND_URL}/api/films`)
-      .then(r => r.json())
-      .then(fl => {
-        const films = Array.isArray(fl) ? fl : [];
-        setCurrent(films.find(f => f.status === "in_visione") || null);
-      })
-      .catch(() => {});
+    // Prima il film «in visione» del catalogo; se manca (vincitore proclamato ma non ancora nel catalogo),
+    // la proposta vincitrice del mese in corso.
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    Promise.all([
+      fetch(`${BACKEND_URL}/api/films`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${BACKEND_URL}/api/film-proposals?month=${month}`).then(r => (r.ok ? r.json() : [])).catch(() => []),
+    ]).then(([fl, props]) => {
+      const films = Array.isArray(fl) ? fl : [];
+      const winner = (Array.isArray(props) ? props : []).find(p => p.is_winner);
+      setCurrent(films.find(f => f.status === "in_visione") || winner || null);
+    });
   }, []);
 
   return (

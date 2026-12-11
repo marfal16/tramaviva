@@ -215,8 +215,8 @@ const UpcomingMarquee = ({ events, now }) => {
   // Con pochi eventi la lista si ripete, così il nastro resta pieno anche su schermi larghi
   const items = [];
   while (items.length < 4) items.push(...events);
-  // Secondi per un giro completo: circa 6 secondi per evento (più basso = più veloce)
-  const duration = Math.max(20, items.length * 6);
+  // Secondi per un giro completo: circa 3 secondi per evento (più basso = più veloce)
+  const duration = Math.max(10, items.length * 3);
 
   const renderCopy = (copy) => (
     <div key={copy} className="flex items-center gap-10 px-6" aria-hidden={copy > 0 ? "true" : undefined}>
