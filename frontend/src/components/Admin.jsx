@@ -5926,6 +5926,7 @@ const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload }) 
         <div className="flex items-center gap-1 flex-wrap">
           <span className="text-[9px] font-bold uppercase tracking-wider bg-tv-sky/40 text-tv-green-deep px-1.5 py-0.5 rounded-full">{ev.category}</span>
           {ev.featured && <span className="text-[9px] font-bold uppercase bg-tv-orange text-tv-green-deep px-1.5 py-0.5 rounded-full">⭐</span>}
+          {ev.gold && <span className="text-[9px] font-bold uppercase bg-[#D4AF37] text-tv-green-deep px-1.5 py-0.5 rounded-full">Oro</span>}
         </div>
         <h3 className="mt-0.5 font-display font-black text-sm text-tv-green-deep leading-tight line-clamp-2">{ev.title}</h3>
         <div className="text-[11px] text-tv-green-deep/50 mt-0.5">{fmtDay(ev.date)} · {ev.time}</div>
@@ -6067,7 +6068,7 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
         }
       : {
           title: "", category: CATEGORIES[0], date: "", time: "19:00",
-          location: "", maps_url: "", description: "", emoji: "✨", spots: 20, max_participants: 20, featured: false, contributo: 0,
+          location: "", maps_url: "", description: "", emoji: "✨", spots: 20, max_participants: 20, featured: false, gold: false, contributo: 0,
           contributo_note: "", non_rimborsabile: false, solo_soci: false,
           contributo_volontario: false, consumazione_struttura: false, opzioni_label: "", opzioni_custom: "",
           image_pos_x: 50, image_pos_y: 50, image_fit: "cover",
@@ -6272,6 +6273,26 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
             form.featured ? "bg-tv-orange text-tv-green-deep" : "bg-tv-green-deep/10 text-tv-green-deep/50"
           }`}>
             {form.featured ? "Attivo" : "Non attivo"}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setForm({ ...form, gold: !form.gold })}
+          data-testid="admin-event-gold"
+          className={`mt-3 w-full flex items-center justify-between px-5 py-3 rounded-2xl border-2 transition-all ${
+            form.gold
+              ? "border-[#D4AF37] bg-[#D4AF37]/10 text-tv-green-deep"
+              : "border-tv-green-deep/15 bg-white text-tv-green-deep/50 hover:border-tv-green-deep/30"
+          }`}
+        >
+          <span className="text-left">
+            <span className="block font-bold text-sm">Cornice dorata</span>
+            <span className="block text-xs font-normal opacity-80">Nella lista eventi la scheda ha cornice e pulsante dorati</span>
+          </span>
+          <span className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shrink-0 ${
+            form.gold ? "bg-[#D4AF37] text-tv-green-deep" : "bg-tv-green-deep/10 text-tv-green-deep/50"
+          }`}>
+            {form.gold ? "Attivo" : "Non attivo"}
           </span>
         </button>
         <button

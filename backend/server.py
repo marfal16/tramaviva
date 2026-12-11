@@ -232,6 +232,7 @@ class Event(BaseModel):
     spots: int
     max_participants: Optional[int] = None
     featured: bool = False
+    gold: bool = False  # cornice dorata nelle schede
     contributo: float = 0.0
     contributo_note: Optional[str] = None
     non_rimborsabile: bool = False
@@ -279,6 +280,7 @@ class EventCreate(BaseModel):
     max_participants: Optional[int] = None
     slug: Optional[str] = None
     featured: bool = False
+    gold: bool = False
     contributo: float = 0.0
     contributo_note: Optional[str] = None
     non_rimborsabile: bool = False
@@ -313,6 +315,7 @@ class EventUpdate(BaseModel):
     spots: Optional[int] = None
     max_participants: Optional[int] = None
     featured: Optional[bool] = None
+    gold: Optional[bool] = None
     contributo: Optional[float] = None
     contributo_note: Optional[str] = None
     non_rimborsabile: Optional[bool] = None

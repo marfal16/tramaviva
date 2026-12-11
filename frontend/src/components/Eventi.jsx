@@ -556,8 +556,13 @@ const FeaturedCard = ({ ev, onParticipate }) => (
   </article>
 );
 
+// Eventi "in vetrina": cornice e pulsante dorati (si attiva dall'admin)
+const GOLD_BUTTON = "bg-gradient-to-r from-[#F3D98B] via-[#D4AF37] to-[#B8892A] text-tv-green-deep shadow-[0_8px_24px_-10px_rgba(166,124,27,0.7)] hover:brightness-105";
+
 export const EventCard = ({ ev, compact = false, past = false }) => {
   const soldOut = !past && ev.spots <= 0;
+  const gold = !past && !!ev.gold;
+  const detailUrl = `/eventi/${ev.slug || ev.id}`;
   return (
     <article
       data-testid={`event-card-${ev.id}`}
@@ -566,16 +571,18 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
       } flex flex-col transition-all duration-500 ${
         past
           ? "border-tv-green-deep/10 hover:-translate-y-1 hover:shadow-[0_8px_30px_-10px_rgba(5,47,23,0.15)]"
+          : gold
+            ? "border-[3px] border-[#D4AF37] shadow-[0_0_0_5px_rgba(212,175,55,0.18),0_20px_50px_-20px_rgba(166,124,27,0.55)] hover:-translate-y-2 hover:shadow-[0_0_0_6px_rgba(212,175,55,0.25),0_24px_60px_-20px_rgba(166,124,27,0.6)]"
           : soldOut
             ? "border-2 border-tv-bordeaux shadow-[0_14px_40px_-18px_rgba(93,23,35,0.45)] hover:-translate-y-2 hover:shadow-[0_20px_50px_-18px_rgba(93,23,35,0.5)]"
             : "border-tv-green-deep/10 hover:-translate-y-2 hover:shadow-[0_20px_50px_-20px_rgba(5,47,23,0.25)]"
       }`}
     >
       {!compact && ev.has_image && (
-        <div className="-mx-6 -mt-6 mb-4 relative">
-          <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt={ev.title} loading="lazy" style={eventImgStyle(ev)} className={`w-full h-44 ${eventImgFit(ev)}`} />
+        <Link to={detailUrl} tabIndex={-1} aria-hidden="true" className="-mx-6 -mt-6 mb-4 relative block overflow-hidden">
+          <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt="" loading="lazy" style={eventImgStyle(ev)} className={`w-full h-44 ${eventImgFit(ev)} transition-transform duration-500 group-hover:scale-[1.03]`} />
           {soldOut && <SoldOutRibbon />}
-        </div>
+        </Link>
       )}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2 flex-wrap">
@@ -608,7 +615,7 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
         </div>
       </div>
       <h3 className="font-display font-black text-xl md:text-2xl text-tv-green-deep leading-tight">
-        {ev.title}
+        <Link to={detailUrl} className="hover:underline underline-offset-4 decoration-2">{ev.title}</Link>
       </h3>
       <div className="mt-4 space-y-1.5 text-sm text-tv-green-deep/80">
         <div className="flex items-center gap-2">
@@ -650,7 +657,7 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
         {soldOut ? (
           <div className="flex flex-col gap-2">
             <Link to={`/eventi/${ev.slug || ev.id}#prenota`} data-testid={`event-waitlist-${ev.id}`}
-              className="btn-tv inline-flex items-center justify-center gap-2 w-full px-5 py-3 rounded-full font-bold text-sm bg-tv-bordeaux text-tv-cream hover:bg-tv-bordeaux/90">
+              className={`btn-tv inline-flex items-center justify-center gap-2 w-full px-5 py-3 rounded-full font-bold text-sm ${gold ? GOLD_BUTTON : "bg-tv-bordeaux text-tv-cream hover:bg-tv-bordeaux/90"}`}>
               Mettiti in lista d'attesa <ArrowRight size={16} />
             </Link>
             <p className="text-xs text-center text-tv-green-deep/70 leading-snug">
@@ -664,7 +671,9 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
             className={`inline-flex items-center justify-center gap-2 w-full px-5 py-3 rounded-full font-bold text-sm transition-all duration-300 ${
               past
                 ? "bg-tv-green-deep/5 border border-tv-green-deep/15 text-tv-green-deep hover:bg-tv-green-deep hover:text-tv-cream"
-                : "btn-tv bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85"
+                : gold
+                  ? `btn-tv ${GOLD_BUTTON}`
+                  : "btn-tv bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85"
             }`}
           >
             {past ? "Vedi dettagli" : <>Vedi dettagli e Partecipa <ArrowRight size={16} /></>}
