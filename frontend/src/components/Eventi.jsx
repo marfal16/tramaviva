@@ -474,6 +474,13 @@ const ListView = ({ events, onParticipate }) => {
   );
 };
 
+// Fascia sulla foto degli eventi pieni: li mette in risalto invece di spegnerli
+const SoldOutRibbon = () => (
+  <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-tv-bordeaux text-tv-cream text-[11px] font-black uppercase tracking-[.14em] shadow-lg">
+    <Star size={11} fill="currentColor" aria-hidden="true" /> Tutto esaurito
+  </div>
+);
+
 const FeaturedCard = ({ ev, onParticipate }) => (
   <article
     data-testid={`event-featured-${ev.id}`}
@@ -499,7 +506,7 @@ const FeaturedCard = ({ ev, onParticipate }) => (
           <div className="flex items-center gap-2">
             <Users size={15} />
             {ev.spots <= 0 ? (
-              <span className="opacity-50">Posti esauriti</span>
+              <span className="font-bold text-tv-orange">Tutti i posti sono andati!</span>
             ) : ev.spots === 1 ? (
               <span className="font-bold text-tv-orange">⚡ Ultimo posto disponibile!</span>
             ) : (
@@ -515,19 +522,18 @@ const FeaturedCard = ({ ev, onParticipate }) => (
       )}
       <div className="mt-7">
         {ev.spots <= 0 ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-4">
-              <span className="text-[10px] font-black tracking-[.18em] text-tv-cream/50 uppercase shrink-0">Sold out</span>
-              <div className="w-10 border-t border-dashed border-tv-cream/20 shrink-0" />
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <Link to={`/eventi/${ev.slug || ev.id}#prenota`} data-testid={`event-featured-waitlist-${ev.id}`}
+                className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold bg-tv-orange text-tv-green-deep hover:bg-tv-orange/85">
+                Mettiti in lista d'attesa <ArrowRight size={16} />
+              </Link>
               <Link to={`/eventi/${ev.slug || ev.id}`} data-testid={`event-featured-detail-${ev.id}`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm text-tv-cream/65 border border-tv-cream/20 hover:text-tv-cream hover:border-tv-cream/50 transition-all">
-                Vedi dettagli <ArrowRight size={14} />
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full font-bold text-sm text-tv-cream border border-tv-cream/30 hover:border-tv-cream/60 transition-all">
+                Vedi dettagli
               </Link>
             </div>
-            <Link to={`/eventi/${ev.slug || ev.id}`}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-tv-cream/60 border border-tv-cream/20 hover:text-tv-cream hover:border-tv-cream/40 transition-all w-fit">
-              ⏳ Lista di attesa
-            </Link>
+            <p className="text-sm text-tv-cream/75">Più persone si mettono in lista, più ci diamo da fare per aprire nuovi posti: una sala più grande, una seconda data, un turno in più.</p>
           </div>
         ) : (
           <Link to={`/eventi/${ev.slug || ev.id}`} data-testid={`event-featured-detail-${ev.id}`}
@@ -538,11 +544,14 @@ const FeaturedCard = ({ ev, onParticipate }) => (
       </div>
     </div>
     <div className="relative md:col-span-5 flex items-center justify-center">
-      {ev.has_image ? (
-        <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt={ev.title} loading="lazy" style={eventImgStyle(ev)} className={`w-full max-w-xs rounded-2xl ${eventImgFit(ev)} aspect-square ${ev.spots <= 0 ? "opacity-60 grayscale-[20%]" : ""}`} />
-      ) : (
-        <span className={`text-[10rem] md:text-[12rem] leading-none ${ev.spots <= 0 ? "opacity-50 grayscale" : ""}`}>{ev.emoji}</span>
-      )}
+      <div className="relative">
+        {ev.has_image ? (
+          <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt={ev.title} loading="lazy" style={eventImgStyle(ev)} className={`w-full max-w-xs rounded-2xl ${eventImgFit(ev)} aspect-square`} />
+        ) : (
+          <span className="text-[10rem] md:text-[12rem] leading-none">{ev.emoji}</span>
+        )}
+        {ev.spots <= 0 && <SoldOutRibbon />}
+      </div>
     </div>
   </article>
 );
@@ -558,13 +567,14 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
         past
           ? "border-tv-green-deep/10 hover:-translate-y-1 hover:shadow-[0_8px_30px_-10px_rgba(5,47,23,0.15)]"
           : soldOut
-            ? "border-tv-bordeaux/25 hover:-translate-y-1 hover:shadow-[0_12px_40px_-15px_rgba(93,23,35,0.18)]"
+            ? "border-2 border-tv-bordeaux shadow-[0_14px_40px_-18px_rgba(93,23,35,0.45)] hover:-translate-y-2 hover:shadow-[0_20px_50px_-18px_rgba(93,23,35,0.5)]"
             : "border-tv-green-deep/10 hover:-translate-y-2 hover:shadow-[0_20px_50px_-20px_rgba(5,47,23,0.25)]"
       }`}
     >
       {!compact && ev.has_image && (
         <div className="-mx-6 -mt-6 mb-4 relative">
-          <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt={ev.title} loading="lazy" style={eventImgStyle(ev)} className={`w-full h-44 ${eventImgFit(ev)} ${soldOut ? "opacity-60 grayscale-[30%]" : ""}`} />
+          <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt={ev.title} loading="lazy" style={eventImgStyle(ev)} className={`w-full h-44 ${eventImgFit(ev)}`} />
+          {soldOut && <SoldOutRibbon />}
         </div>
       )}
       <div className="flex items-center justify-between mb-4">
@@ -582,7 +592,7 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
             </span>
           )}
           {soldOut && (
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-[.12em] bg-tv-bordeaux/10 text-tv-bordeaux border border-tv-bordeaux/20">
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-[.12em] bg-tv-bordeaux text-tv-cream">
               Sold out
             </span>
           )}
@@ -627,7 +637,7 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
           <div className="flex items-center gap-2">
             <Users size={14} />
             {ev.spots <= 0 ? (
-              <span className="text-tv-bordeaux/60">Posti esauriti</span>
+              <span className="text-tv-bordeaux font-bold">Tutti i posti sono andati!</span>
             ) : ev.spots === 1 ? (
               <span className="text-orange-500 font-bold">⚡ Ultimo posto disponibile!</span>
             ) : (
@@ -639,18 +649,13 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
       <div className="mt-auto pt-5">
         {soldOut ? (
           <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-3">
-              <span className="text-[10px] font-black tracking-[.18em] text-tv-bordeaux uppercase shrink-0">Sold out</span>
-              <div className="flex-1 border-t border-dashed border-tv-bordeaux/20" />
-              <Link to={`/eventi/${ev.slug || ev.id}`} data-testid={`event-detail-${ev.id}`}
-                className="text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep transition-colors shrink-0 flex items-center gap-1">
-                Vedi dettagli <ArrowRight size={13} />
-              </Link>
-            </div>
-            <Link to={`/eventi/${ev.slug || ev.id}`}
-              className="flex items-center justify-center gap-1.5 py-2 rounded-full border border-tv-green-deep/20 text-tv-green-deep/75 text-xs font-bold hover:border-tv-green-deep/40 hover:text-tv-green-deep transition-all">
-              ⏳ Lista di attesa
+            <Link to={`/eventi/${ev.slug || ev.id}#prenota`} data-testid={`event-waitlist-${ev.id}`}
+              className="btn-tv inline-flex items-center justify-center gap-2 w-full px-5 py-3 rounded-full font-bold text-sm bg-tv-bordeaux text-tv-cream hover:bg-tv-bordeaux/90">
+              Mettiti in lista d'attesa <ArrowRight size={16} />
             </Link>
+            <p className="text-xs text-center text-tv-green-deep/70 leading-snug">
+              Se la lista cresce, ci diamo da fare per aprire nuovi posti: una sala più grande, un'altra data, un turno in più.
+            </p>
           </div>
         ) : (
           <Link

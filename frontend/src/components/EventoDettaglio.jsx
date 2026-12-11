@@ -267,6 +267,15 @@ export const EventoDettaglio = () => {
       toast.error("Nome ed email sono obbligatori.");
       return;
     }
+    const waitGuests = ospiti.slice(0, numPersone - 1);
+    if (waitGuests.some(g => !g.nome || !g.cognome)) {
+      toast.error("Inserisci nome e cognome di tutte le persone che vengono con te.");
+      return;
+    }
+    if (event.solo_soci && waitGuests.some(g => !g.email)) {
+      toast.error("Evento riservato ai soci: serve l'email con cui ogni accompagnatore è registrato come socio.");
+      return;
+    }
     if (!waitlistPrivacy) {
       toast.error("Per iscriverti devi accettare l'informativa sulla privacy.");
       return;
@@ -279,17 +288,17 @@ export const EventoDettaglio = () => {
         name: waitlistForm.name,
         email: waitlistForm.email,
         phone: waitlistForm.phone || null,
-        num_persone: 1,
-        ospiti: [],
+        num_persone: numPersone,
+        ospiti: waitGuests.map(g => ({ nome: g.nome, cognome: g.cognome, email: g.email || null, phone: g.phone || null })),
         privacy_accepted: true,
         privacy_version: PRIVACY_VERSION,
       }, { headers: await recaptchaHeaders("event_signup") });
       rememberBooking(event.id, resWait.data?.cancel_token);
-      setDoneWaitlist(true);
-      toast.success("Iscritto alla lista di attesa!");
+      setDoneWaitlist(numPersone);
+      toast.success(numPersone > 1 ? `Siete in lista d'attesa: ${numPersone} posti.` : "Iscritto alla lista di attesa!");
     } catch (err) {
       if (err?.response?.status === 403) {
-        setSoloSociError(true);
+        setSoloSociError(err?.response?.data?.detail?.message || true);
       } else {
         toast.error(antiSpamMessage(err) || "Errore nell'iscrizione. Riprova.");
       }
@@ -683,34 +692,39 @@ export const EventoDettaglio = () => {
                 </div>
               ) : event.spots <= 0 ? (
                 <div data-testid="event-detail-soldout" className="flex flex-col gap-4">
-                  {/* Sold out badge */}
-                  <div className="bg-white border border-tv-green-deep/10 rounded-[2rem] p-6">
-                    <span className="inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-[.12em] bg-tv-bordeaux/10 text-tv-bordeaux border border-tv-bordeaux/20">
-                      Sold out
+                  {/* Sold out: in risalto, con l'invito alla lista d'attesa */}
+                  <div className="relative overflow-hidden bg-tv-bordeaux text-tv-cream rounded-[2rem] p-6">
+                    <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-tv-orange/25 blur-3xl pointer-events-none" aria-hidden="true" />
+                    <span className="relative inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-[.14em] bg-tv-cream text-tv-bordeaux">
+                      Tutto esaurito
                     </span>
-                    <p className="mt-3 font-display font-black text-lg text-tv-green-deep leading-snug">
-                      Tutti i posti sono stati prenotati.
+                    <p className="relative mt-3 font-display font-black text-2xl leading-tight">
+                      Tutti i posti sono andati.{" "}
+                      <span className="italic font-light text-tv-orange">Ma non è detta l'ultima parola.</span>
                     </p>
-                    <p className="mt-1 text-sm text-tv-green-deep/75 leading-relaxed">
-                      Puoi comunque iscriverti alla lista di attesa.
+                    <p className="relative mt-2 text-sm text-tv-cream/85 leading-relaxed">
+                      La lista d'attesa per noi è un segnale: ci dice quante persone vorrebbero esserci.
+                      Quando cresce, ci attiviamo per ampliare i posti disponibili: chiediamo una sala più grande,
+                      aggiungiamo una seconda data o un turno in più, cerchiamo altri volontari. Più siete in
+                      lista, più è facile riuscirci. Bastano un minuto e il tuo nome.
                     </p>
                   </div>
                   {/* Waitlist form */}
-                  <div className="bg-white border border-tv-green-deep/10 rounded-[2rem] p-6">
+                  <div className="bg-white border-2 border-tv-bordeaux/25 rounded-[2rem] p-6">
                     {doneWaitlist ? (
                       <div className="text-center py-4">
-                        <div className="text-3xl mb-3">⏳</div>
-                        <div className="font-display font-black text-lg text-tv-green-deep">Sei in lista di attesa!</div>
-                        <p className="mt-2 text-sm text-tv-green-deep/75">Ti contatteremo appena si libera un posto.</p>
+                        <div className="font-display font-black text-xl text-tv-green-deep">
+                          {doneWaitlist > 1 ? `Siete in lista d'attesa: ${doneWaitlist} posti!` : "Sei in lista d'attesa!"}
+                        </div>
+                        <p className="mt-2 text-sm text-tv-green-deep/75">
+                          Grazie: ci aiuti a capire quanti posti servono davvero. Appena riusciamo ad aprirne di nuovi, ti scriviamo.
+                        </p>
                       </div>
                     ) : (
                       <>
-                        <div className="flex items-center gap-2 mb-4">
-                          <span className="text-lg">⏳</span>
-                          <span className="font-display font-black text-base text-tv-green-deep">Lista di attesa</span>
-                        </div>
+                        <div className="font-display font-black text-lg text-tv-green-deep mb-1">Mettiti in lista d'attesa</div>
                         <p className="text-sm text-tv-green-deep/75 mb-4 leading-relaxed">
-                          Iscriviti alla lista di attesa: se si libera un posto, sarai tra i primi ad essere contattato.
+                          Non ti impegna a nulla: se si aprono nuovi posti ti scriviamo, e decidi tu se venire.
                         </p>
                         <form onSubmit={submitWaitlist} className="flex flex-col gap-3">
                           <input
@@ -731,6 +745,40 @@ export const EventoDettaglio = () => {
                             onChange={e => setWaitlistForm(f => ({ ...f, phone: e.target.value }))}
                             className="w-full px-4 py-3 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm focus:outline-none focus:border-tv-green-deep/40"
                           />
+                          <div className="pt-1" data-testid="waitlist-num-persone">
+                            <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/75 mb-2">Quante persone siete?</div>
+                            <div className="flex gap-2 flex-wrap">
+                              {[1, 2, 3, 4, 5, 6].map(n => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  onClick={() => handleNumPersone(n)}
+                                  aria-pressed={numPersone === n}
+                                  className={`w-10 h-10 rounded-2xl border-2 font-bold text-sm transition-all ${
+                                    numPersone === n
+                                      ? "border-tv-bordeaux bg-tv-bordeaux/10 text-tv-bordeaux"
+                                      : "border-tv-green-deep/15 text-tv-green-deep/75 hover:border-tv-green-deep/30"
+                                  }`}
+                                >{n}</button>
+                              ))}
+                            </div>
+                          </div>
+                          {ospiti.slice(0, numPersone - 1).map((g, i) => (
+                            <div key={i} className="pt-3 border-t border-tv-green-deep/10 space-y-2">
+                              <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/75">
+                                {(g.nome || g.cognome) ? `${g.nome} ${g.cognome}`.trim() : `Persona ${i + 2}`}
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <input required aria-label={`Nome persona ${i + 2}`} placeholder="Nome *" value={g.nome} onChange={e => updateOspite(i, "nome", e.target.value)}
+                                  className="w-full px-4 py-3 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm focus:outline-none focus:border-tv-green-deep/40" />
+                                <input required aria-label={`Cognome persona ${i + 2}`} placeholder="Cognome *" value={g.cognome} onChange={e => updateOspite(i, "cognome", e.target.value)}
+                                  className="w-full px-4 py-3 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm focus:outline-none focus:border-tv-green-deep/40" />
+                              </div>
+                              <input type="email" required={!!event.solo_soci} aria-label={`Email persona ${i + 2}`}
+                                placeholder={event.solo_soci ? "Email da socio/a *" : "Email (opzionale)"} value={g.email} onChange={e => updateOspite(i, "email", e.target.value)}
+                                className="w-full px-4 py-3 rounded-xl border border-tv-green-deep/15 bg-tv-cream/40 text-sm focus:outline-none focus:border-tv-green-deep/40" />
+                            </div>
+                          ))}
                           <PrivacyCheckbox
                             id="waitlist-privacy"
                             checked={waitlistPrivacy}
@@ -738,8 +786,8 @@ export const EventoDettaglio = () => {
                             purpose="iscrivermi alla lista di attesa di questo evento"
                           />
                           <button type="submit" disabled={submittingWaitlist}
-                            className="w-full py-3 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm flex items-center justify-center gap-2 hover:bg-tv-green-deep/90 transition-colors disabled:opacity-50">
-                            {submittingWaitlist ? <><span className="animate-spin inline-block w-4 h-4 border-2 border-tv-cream/40 border-t-tv-cream rounded-full" /> Iscrizione...</> : "Iscriviti alla lista di attesa"}
+                            className="btn-tv w-full py-3 rounded-full bg-tv-bordeaux text-tv-cream font-bold text-sm flex items-center justify-center gap-2 hover:bg-tv-bordeaux/90 transition-colors disabled:opacity-50">
+                            {submittingWaitlist ? <><span className="animate-spin inline-block w-4 h-4 border-2 border-tv-cream/40 border-t-tv-cream rounded-full" /> Iscrizione...</> : numPersone > 1 ? `Tienici ${numPersone} posti in lista` : "Tienimi un posto in lista"}
                           </button>
                           {soloSociError && (
                             <div className="mt-3 p-4 rounded-2xl bg-tv-bordeaux/8 border border-tv-bordeaux/20 text-sm text-tv-green-deep leading-relaxed">
