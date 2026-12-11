@@ -6259,42 +6259,41 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
           <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/70 mb-1">Descrizione</div>
           <textarea rows={4} value={form.description ?? ""} onChange={change("description")} className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 text-tv-green-deep resize-none outline-none" />
         </label>
-        <button
-          type="button"
-          onClick={() => setForm({ ...form, featured: !form.featured })}
-          className={`mt-4 w-full flex items-center justify-between px-5 py-3 rounded-2xl border-2 transition-all ${
-            form.featured
-              ? "border-tv-orange bg-tv-orange/10 text-tv-green-deep"
-              : "border-tv-green-deep/15 bg-white text-tv-green-deep/50 hover:border-tv-green-deep/30"
-          }`}
-        >
-          <span className="font-bold text-sm">⭐ Evento in evidenza</span>
-          <span className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
-            form.featured ? "bg-tv-orange text-tv-green-deep" : "bg-tv-green-deep/10 text-tv-green-deep/50"
-          }`}>
-            {form.featured ? "Attivo" : "Non attivo"}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setForm({ ...form, gold: !form.gold })}
-          data-testid="admin-event-gold"
-          className={`mt-3 w-full flex items-center justify-between px-5 py-3 rounded-2xl border-2 transition-all ${
-            form.gold
-              ? "border-[#D4AF37] bg-[#D4AF37]/10 text-tv-green-deep"
-              : "border-tv-green-deep/15 bg-white text-tv-green-deep/50 hover:border-tv-green-deep/30"
-          }`}
-        >
-          <span className="text-left">
-            <span className="block font-bold text-sm">Cornice dorata</span>
-            <span className="block text-xs font-normal opacity-80">Nella lista eventi la scheda ha cornice e pulsante dorati</span>
-          </span>
-          <span className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shrink-0 ${
-            form.gold ? "bg-[#D4AF37] text-tv-green-deep" : "bg-tv-green-deep/10 text-tv-green-deep/50"
-          }`}>
-            {form.gold ? "Attivo" : "Non attivo"}
-          </span>
-        </button>
+        {/* Un'unica scelta per mettere in risalto l'evento */}
+        <div className="mt-4" data-testid="admin-event-risalto">
+          <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/70 mb-1">Mettere in risalto l'evento?</div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {[
+              { key: "none", label: "No", hint: "Scheda normale", featured: false, gold: false },
+              { key: "gold", label: "Cornice dorata", hint: "Cornice e pulsante dorati. Anche per più eventi insieme", featured: false, gold: true },
+              { key: "featured", label: "⭐ In primo piano", hint: "Grande in cima alla lista eventi. Uno alla volta; nelle altre pagine ha la cornice dorata", featured: true, gold: false },
+            ].map((opt) => {
+              const current = form.featured ? "featured" : form.gold ? "gold" : "none";
+              const active = current === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`admin-event-risalto-${opt.key}`}
+                  onClick={() => setForm({ ...form, featured: opt.featured, gold: opt.gold })}
+                  className={`text-left px-4 py-3 rounded-2xl border-2 transition-all ${
+                    active
+                      ? opt.key === "gold"
+                        ? "border-[#D4AF37] bg-[#D4AF37]/10 text-tv-green-deep"
+                        : opt.key === "featured"
+                          ? "border-tv-orange bg-tv-orange/10 text-tv-green-deep"
+                          : "border-tv-green-deep/40 bg-tv-green-deep/5 text-tv-green-deep"
+                      : "border-tv-green-deep/15 bg-white text-tv-green-deep/60 hover:border-tv-green-deep/30"
+                  }`}
+                >
+                  <span className="block font-bold text-sm">{opt.label}</span>
+                  <span className="block text-xs opacity-80 leading-snug mt-0.5">{opt.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <button
           type="button"
           onClick={() => setForm({ ...form, non_rimborsabile: !form.non_rimborsabile })}

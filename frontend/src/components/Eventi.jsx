@@ -561,7 +561,8 @@ const GOLD_BUTTON = "bg-gradient-to-r from-[#F3D98B] via-[#D4AF37] to-[#B8892A] 
 
 export const EventCard = ({ ev, compact = false, past = false }) => {
   const soldOut = !past && ev.spots <= 0;
-  const gold = !past && !!ev.gold;
+  // Anche l'evento "in primo piano" ha la cornice dorata quando compare come scheda (pagine dei progetti, o se ce n'è più d'uno)
+  const gold = !past && (!!ev.gold || !!ev.featured);
   const detailUrl = `/eventi/${ev.slug || ev.id}`;
   return (
     <article
