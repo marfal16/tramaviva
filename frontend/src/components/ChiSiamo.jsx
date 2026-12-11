@@ -102,15 +102,15 @@ export const ChiSiamo = () => (
             <Link
               to="/progetti"
               data-testid="chi-siamo-progetti-link"
-              className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold bg-tv-orange text-tv-green-deep hover:bg-tv-orange/85"
+              className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold bg-tv-sky text-tv-green-deep hover:bg-tv-sky/85"
             >
               Scopri i nostri progetti <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <Link
-              to="/iscrizione"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold border border-tv-cream/40 hover:bg-tv-cream/10 transition-colors"
+              to="/supportaci"
+              className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold bg-tv-orange text-tv-green-deep hover:bg-tv-orange/85"
             >
-              Unisciti alla trama
+              Supportaci
             </Link>
           </div>
         </div>

@@ -78,13 +78,21 @@ export const Hero = () => {
               Scopri gli eventi
               <ArrowDownRight size={18} />
             </a>
-            <a
-              href="#iscrizione"
-              onClick={scrollTo("#iscrizione")}
+            <Link
+              to="/supportaci"
               data-testid="hero-cta-iscrizione"
               className="btn-tv inline-flex items-center gap-2 px-7 py-4 rounded-full bg-tv-orange text-tv-green-deep font-bold text-base hover:bg-tv-orange/90"
             >
-              Unisciti alla trama
+              Supportaci
+            </Link>
+            {/* Porta alla sezione "Scrivici" in fondo alla home */}
+            <a
+              href="#contatti"
+              onClick={scrollTo("#contatti")}
+              data-testid="hero-cta-proposte"
+              className="btn-tv inline-flex items-center gap-2 px-7 py-4 rounded-full bg-tv-bordeaux text-tv-cream font-bold text-base hover:bg-tv-bordeaux/90"
+            >
+              Hai una proposta?
             </a>
           </div>
 

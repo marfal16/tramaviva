@@ -1,15 +1,12 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { Logo } from "./Logo";
-import { Menu, X, User, LogOut, ChevronDown, Heart } from "lucide-react";
+import {
+  Menu, X, User, LogOut, ChevronDown, Heart, ArrowRight,
+  Wine, Mountain, Stethoscope, Laptop, Palette, Users, Sparkles,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { CLUBS_CONFIG } from "../clubsConfig";
-
-const links = [
-  { href: "#chi-siamo", label: "Chi siamo" },
-  { to: "/progetti", label: "Progetti" },
-  { href: "#eventi", label: "Eventi" },
-];
 
 const CLUBS = CLUBS_CONFIG.map(c => ({ to: c.path, label: c.label, icon: c.icon, color: c.iconColor }));
 
@@ -17,22 +14,89 @@ const NAVBAR_HEIGHT = 80;
 
 const API = process.env.REACT_APP_BACKEND_URL;
 
+// Stesse icone che si scelgono per i progetti nell'admin (non importate da Progetti.jsx per non creare un giro di import)
+const PROJECT_ICON = { wine: Wine, mountain: Mountain, stethoscope: Stethoscope, laptop: Laptop, heart: Heart, palette: Palette, users: Users, sparkles: Sparkles };
+const PROJECT_ICON_COLOR = { green: "text-tv-green-deep", bordeaux: "text-tv-bordeaux", orange: "text-tv-orange", sky: "text-tv-sky" };
+
+// I progetti cambiano di rado: una sola richiesta per visita, condivisa da tutte le pagine
+let projectsCache = null;
+const loadProjects = () => {
+  if (!projectsCache) {
+    projectsCache = fetch(`${API}/api/projects`)
+      .then(r => (r.ok ? r.json() : []))
+      .then(d => (Array.isArray(d) ? d.filter(p => p.published !== false) : []))
+      .catch(() => { projectsCache = null; return []; });
+  }
+  return projectsCache;
+};
+
+const useProjects = () => {
+  const [projects, setProjects] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    loadProjects().then(d => { if (alive) setProjects(d); });
+    return () => { alive = false; };
+  }, []);
+  return projects;
+};
+
+// Voci della tendina "Progetti": i progetti, poi i club, poi il link alla pagina con tutti
+const ProjectsMenuItems = ({ projects, onPick, compact }) => {
+  const item = compact
+    ? "flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-semibold text-tv-green-deep hover:bg-tv-mint/40"
+    : "flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-tv-green-deep hover:bg-tv-mint/30 transition-colors";
+  const heading = compact
+    ? "px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-tv-green-deep/60"
+    : "px-4 pt-3 pb-1 text-[10px] font-black uppercase tracking-widest text-tv-green-deep/60";
+  return (
+    <>
+      {projects.length > 0 && <div className={heading}>Progetti</div>}
+      {projects.map(p => {
+        const Icon = PROJECT_ICON[p.icon] || Sparkles;
+        return (
+          <Link key={p.slug} to={`/progetti/${p.slug}`} onClick={onPick} className={item}>
+            <Icon size={compact ? 14 : 15} className={PROJECT_ICON_COLOR[p.color] || "text-tv-green-deep"} aria-hidden="true" />
+            {p.title}
+          </Link>
+        );
+      })}
+      <div className={heading}>I nostri Club</div>
+      {CLUBS.map(({ to, label, icon: Icon, color }) => (
+        <Link key={to} to={to} onClick={onPick} className={item}>
+          <Icon size={compact ? 14 : 15} className={color} aria-hidden="true" />
+          {label}
+        </Link>
+      ))}
+      <Link
+        to="/progetti"
+        onClick={onPick}
+        className={compact
+          ? "flex items-center gap-1.5 px-3 py-2.5 rounded-2xl text-sm font-bold text-tv-green-deep/75 hover:bg-tv-mint/40"
+          : "mt-1 flex items-center gap-1.5 px-4 py-3 text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep hover:bg-tv-mint/30 border-t border-tv-green-deep/10 transition-colors"}
+      >
+        Tutti i progetti <ArrowRight size={13} aria-hidden="true" />
+      </Link>
+    </>
+  );
+};
+
 export const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [clubsOpen, setClubsOpen] = useState(false);
-  const [mobileClubsOpen, setMobileClubsOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [mobileProjectsOpen, setMobileProjectsOpen] = useState(false);
   const userMenuRef = useRef();
-  const clubsRef = useRef();
+  const projectsRef = useRef();
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const projects = useProjects();
 
   useEffect(() => {
     const handleClick = e => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
-      if (clubsRef.current && !clubsRef.current.contains(e.target)) setClubsOpen(false);
+      if (projectsRef.current && !projectsRef.current.contains(e.target)) setProjectsOpen(false);
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
@@ -41,7 +105,7 @@ export const Navbar = () => {
   useEffect(() => {
     const onKey = e => {
       if (e.key !== "Escape") return;
-      setOpen(false); setClubsOpen(false); setUserMenuOpen(false);
+      setOpen(false); setProjectsOpen(false); setUserMenuOpen(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -57,6 +121,11 @@ export const Navbar = () => {
 
   const isFirstRender = useRef(true);
   useEffect(() => {
+    // Vecchi link alla sezione "Diventa socio" della home: ora è nella pagina Supportaci
+    if (location.pathname === "/" && location.hash === "#iscrizione") {
+      navigate("/supportaci#associati", { replace: true });
+      return;
+    }
     if (location.pathname === "/" && location.hash) {
       const hash = location.hash;
       const firstMount = isFirstRender.current;
@@ -73,9 +142,9 @@ export const Navbar = () => {
     } else {
       isFirstRender.current = false;
     }
-  }, [location]);
+  }, [location, navigate]);
 
-  useEffect(() => { if (!open) setMobileClubsOpen(false); }, [open]);
+  useEffect(() => { if (!open) setMobileProjectsOpen(false); }, [open]);
 
   const isDetailPage = location.pathname !== "/";
 
@@ -90,7 +159,16 @@ export const Navbar = () => {
     }
   };
 
-  const closeAll = () => { setOpen(false); setClubsOpen(false); setUserMenuOpen(false); };
+  const closeAll = () => { setOpen(false); setProjectsOpen(false); setUserMenuOpen(false); };
+
+  const desktopLink = "px-4 py-2 rounded-full text-sm font-semibold text-tv-green-deep/80 hover:text-tv-green-deep hover:bg-tv-mint/40 transition-colors";
+  const dropdownButton = (isOpen) => `flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
+    isOpen ? "bg-tv-mint/50 text-tv-green-deep" : "text-tv-green-deep/80 hover:text-tv-green-deep hover:bg-tv-mint/40"
+  }`;
+  const dropdownPanel = (isOpen, extra) => `absolute top-full mt-2 bg-white rounded-2xl border border-tv-green-deep/10 shadow-lg overflow-hidden z-50 transition-all duration-150 origin-top ${extra} ${
+    isOpen ? "opacity-100 scale-y-100 pointer-events-auto visible" : "opacity-0 scale-y-95 pointer-events-none invisible"
+  }`;
+  const mobileLink = "px-4 py-3 rounded-2xl text-base font-semibold text-tv-green-deep hover:bg-tv-mint/40";
 
   return (
     <header
@@ -112,78 +190,34 @@ export const Navbar = () => {
 
           {/* ── Desktop nav ── */}
           <nav className="hidden xl:flex items-center gap-1 whitespace-nowrap" aria-label="Principale">
-            {links.map((l) => (l.to ? (
-              <Link
-                key={l.to}
-                to={l.to}
-                onClick={closeAll}
-                data-testid={`nav-link-${l.to.replace("/", "")}`}
-                className="px-4 py-2 rounded-full text-sm font-semibold text-tv-green-deep/80 hover:text-tv-green-deep hover:bg-tv-mint/40 transition-colors"
-              >
-                {l.label}
-              </Link>
-            ) : (
-              <a
-                key={l.href}
-                href={l.href}
-                onClick={scrollTo(l.href)}
-                data-testid={`nav-link-${l.href.replace("#", "")}`}
-                className="px-4 py-2 rounded-full text-sm font-semibold text-tv-green-deep/80 hover:text-tv-green-deep hover:bg-tv-mint/40 transition-colors"
-              >
-                {l.label}
-              </a>
-            )))}
+            <a href="#chi-siamo" onClick={scrollTo("#chi-siamo")} data-testid="nav-link-chi-siamo" className={desktopLink}>
+              Chi siamo
+            </a>
 
-            {/* Dropdown "I nostri Club" */}
-            <div className="relative" ref={clubsRef}>
+            {/* Tendina "Progetti": tutti i progetti e i club */}
+            <div className="relative" ref={projectsRef}>
               <button
-                onClick={() => setClubsOpen(o => !o)}
-                aria-expanded={clubsOpen}
-                aria-controls="clubs-menu"
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
-                  clubsOpen
-                    ? "bg-tv-mint/50 text-tv-green-deep"
-                    : "text-tv-green-deep/80 hover:text-tv-green-deep hover:bg-tv-mint/40"
-                }`}
+                onClick={() => setProjectsOpen(o => !o)}
+                aria-expanded={projectsOpen}
+                aria-controls="projects-menu"
+                data-testid="nav-link-progetti"
+                className={dropdownButton(projectsOpen)}
               >
-                I nostri Club
-                <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${clubsOpen ? "rotate-180" : ""}`} />
+                Progetti
+                <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${projectsOpen ? "rotate-180" : ""}`} />
               </button>
-              <div
-                id="clubs-menu"
-                className={`absolute left-0 top-full mt-2 w-48 bg-white rounded-2xl border border-tv-green-deep/10 shadow-lg overflow-hidden z-50 transition-all duration-150 origin-top ${
-                  clubsOpen ? "opacity-100 scale-y-100 pointer-events-auto visible" : "opacity-0 scale-y-95 pointer-events-none invisible"
-                }`}
-              >
-                {CLUBS.map(({ to, label, icon: Icon, color }) => (
-                  <Link
-                    key={to}
-                    to={to}
-                    onClick={closeAll}
-                    className="flex items-center gap-3 px-4 py-3 text-sm font-semibold text-tv-green-deep hover:bg-tv-mint/30 transition-colors first:border-b first:border-tv-green-deep/8"
-                  >
-                    <Icon size={15} className={color} aria-hidden="true" />
-                    {label}
-                  </Link>
-                ))}
+              <div id="projects-menu" data-testid="nav-projects-menu" className={dropdownPanel(projectsOpen, "left-0 w-64 py-1")}>
+                <ProjectsMenuItems projects={projects} onPick={closeAll} />
               </div>
             </div>
 
-            <a
-              href="#contatti"
-              onClick={scrollTo("#contatti")}
-              className="px-4 py-2 rounded-full text-sm font-semibold text-tv-green-deep/80 hover:text-tv-green-deep hover:bg-tv-mint/40 transition-colors"
-            >
-              Contatti
+            <a href="#eventi" onClick={scrollTo("#eventi")} data-testid="nav-link-eventi" className={desktopLink}>
+              Eventi
             </a>
 
-            <Link
-              to="/donazioni"
-              onClick={closeAll}
-              className="px-4 py-2 rounded-full text-sm font-semibold text-tv-bordeaux/80 hover:text-tv-bordeaux hover:bg-tv-bordeaux/8 transition-colors flex items-center gap-1.5"
-            >
-              <Heart size={12} fill="currentColor" aria-hidden="true" /> Dona
-            </Link>
+            <a href="#contatti" onClick={scrollTo("#contatti")} className={desktopLink}>
+              Contatti
+            </a>
 
             {user ? (
               <div className="relative ml-2" ref={userMenuRef}>
@@ -222,16 +256,15 @@ export const Navbar = () => {
                 Area soci
               </Link>
             )}
-            {!user && (
-              <a
-                href="#iscrizione"
-                onClick={scrollTo("#iscrizione")}
-                data-testid="nav-cta-iscrizione"
-                className="btn-tv ml-1 px-5 py-2.5 rounded-full text-sm font-bold bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85"
-              >
-                Unisciti alla trama
-              </a>
-            )}
+            {/* "Supportaci": la pagina con Dona e Associati */}
+            <Link
+              to="/supportaci"
+              onClick={closeAll}
+              data-testid="nav-cta-supportaci"
+              className="btn-tv ml-1 px-5 py-2.5 rounded-full text-sm font-bold bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85"
+            >
+              Supportaci
+            </Link>
           </nav>
 
           <button
@@ -250,73 +283,38 @@ export const Navbar = () => {
         <nav
           id="mobile-menu"
           aria-label="Menu mobile"
-          className={`xl:hidden absolute top-full left-0 right-0 md:left-auto md:right-8 md:w-80 mt-2 rounded-3xl bg-tv-cream border border-tv-green-deep/10 p-4 flex flex-col gap-1 transition-all duration-200 origin-top ${
+          className={`xl:hidden absolute top-full left-0 right-0 md:left-auto md:right-8 md:w-80 mt-2 rounded-3xl bg-tv-cream border border-tv-green-deep/10 p-4 flex flex-col gap-1 max-h-[calc(100dvh-6.5rem)] overflow-y-auto overscroll-contain transition-all duration-200 origin-top ${
             open ? "opacity-100 scale-y-100 pointer-events-auto visible" : "opacity-0 scale-y-95 pointer-events-none invisible"
           }`}
           data-testid="nav-mobile-menu"
         >
-          {links.map((l) => (l.to ? (
-            <Link
-              key={l.to}
-              to={l.to}
-              onClick={closeAll}
-              className="px-4 py-3 rounded-2xl text-base font-semibold text-tv-green-deep hover:bg-tv-mint/40"
-              data-testid={`nav-mobile-link-${l.to.replace("/", "")}`}
-            >
-              {l.label}
-            </Link>
-          ) : (
-            <a
-              key={l.href}
-              href={l.href}
-              onClick={scrollTo(l.href)}
-              className="px-4 py-3 rounded-2xl text-base font-semibold text-tv-green-deep hover:bg-tv-mint/40"
-              data-testid={`nav-mobile-link-${l.href.replace("#", "")}`}
-            >
-              {l.label}
-            </a>
-          )))}
+          <a href="#chi-siamo" onClick={scrollTo("#chi-siamo")} className={mobileLink} data-testid="nav-mobile-link-chi-siamo">
+            Chi siamo
+          </a>
 
-          {/* "I nostri Club" collapsibile mobile */}
+          {/* "Progetti" apribile: tutti i progetti e i club */}
           <button
-            onClick={() => setMobileClubsOpen(o => !o)}
-            aria-expanded={mobileClubsOpen}
-            className="flex items-center justify-between px-4 py-3 rounded-2xl text-base font-semibold text-tv-green-deep hover:bg-tv-mint/40 w-full text-left"
+            onClick={() => setMobileProjectsOpen(o => !o)}
+            aria-expanded={mobileProjectsOpen}
+            data-testid="nav-mobile-link-progetti"
+            className={`flex items-center justify-between w-full text-left ${mobileLink}`}
           >
-            I nostri Club
-            <ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ${mobileClubsOpen ? "rotate-180" : ""}`} />
+            Progetti
+            <ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ${mobileProjectsOpen ? "rotate-180" : ""}`} />
           </button>
-          {mobileClubsOpen && (
-            <div className="ml-3 flex flex-col gap-0.5 border-l-2 border-tv-green-deep/10 pl-3">
-              {CLUBS.map(({ to, label, icon: Icon, color }) => (
-                <Link
-                  key={to}
-                  to={to}
-                  onClick={closeAll}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-semibold text-tv-green-deep hover:bg-tv-mint/40"
-                >
-                  <Icon size={14} className={color} />
-                  {label}
-                </Link>
-              ))}
+          {mobileProjectsOpen && (
+            <div className="ml-3 flex flex-col gap-0.5 border-l-2 border-tv-green-deep/10 pl-3" data-testid="nav-mobile-projects">
+              <ProjectsMenuItems projects={projects} onPick={closeAll} compact />
             </div>
           )}
 
-          <a
-            href="#contatti"
-            onClick={scrollTo("#contatti")}
-            className="px-4 py-3 rounded-2xl text-base font-semibold text-tv-green-deep hover:bg-tv-mint/40"
-          >
-            Contatti
+          <a href="#eventi" onClick={scrollTo("#eventi")} className={mobileLink} data-testid="nav-mobile-link-eventi">
+            Eventi
           </a>
 
-          <Link
-            to="/donazioni"
-            onClick={closeAll}
-            className="px-4 py-3 rounded-2xl text-base font-semibold text-tv-bordeaux hover:bg-tv-bordeaux/8 flex items-center gap-2"
-          >
-            <Heart size={14} fill="currentColor" aria-hidden="true" /> Dona
-          </Link>
+          <a href="#contatti" onClick={scrollTo("#contatti")} className={mobileLink}>
+            Contatti
+          </a>
           {user ? (
             <>
               <Link to="/area-soci" onClick={closeAll}
@@ -334,16 +332,25 @@ export const Navbar = () => {
                 className="px-4 py-3 rounded-2xl text-base font-semibold text-tv-green-deep hover:bg-tv-mint/40">
                 Area soci — Accedi
               </Link>
-              <a
-                href="#iscrizione"
-                onClick={scrollTo("#iscrizione")}
-                className="mt-2 text-center px-4 py-3 rounded-2xl text-base font-bold bg-tv-green-deep text-tv-cream"
-                data-testid="nav-mobile-cta"
-              >
-                Unisciti alla trama
-              </a>
             </>
           )}
+
+          {/* Supportaci: donare o associarsi */}
+          <div className="mt-2 rounded-2xl bg-tv-green-deep/[0.05] p-3" data-testid="nav-mobile-supportaci">
+            <Link to="/supportaci" onClick={closeAll} className="block px-1 pb-2 text-[10px] font-black uppercase tracking-widest text-tv-green-deep/70 hover:text-tv-green-deep">
+              Supportaci
+            </Link>
+            <div className="grid grid-cols-2 gap-2">
+              <Link to="/supportaci#dona" onClick={closeAll}
+                className="flex items-center justify-center px-3 py-3 rounded-2xl text-base font-bold bg-tv-bordeaux text-tv-cream hover:bg-tv-bordeaux/90">
+                Dona
+              </Link>
+              <Link to="/supportaci#associati" onClick={closeAll} data-testid="nav-mobile-cta"
+                className="flex items-center justify-center px-3 py-3 rounded-2xl text-base font-bold bg-tv-orange text-tv-green-deep hover:bg-tv-orange/90">
+                Associati
+              </Link>
+            </div>
+          </div>
         </nav>
       </div>
     </header>

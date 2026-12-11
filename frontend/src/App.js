@@ -6,7 +6,6 @@ import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
 import ChiSiamo from "./components/ChiSiamo";
 import Eventi from "./components/Eventi";
-import Iscrizione from "./components/Iscrizione";
 import { IscrizioneExpanded } from "./components/IscrizioneExpanded";
 import Contatti from "./components/Contatti";
 import Footer from "./components/Footer";
@@ -14,7 +13,7 @@ import { ClubDelLibro } from "./components/ClubDelLibro";
 import { Cineforum } from "./components/Cineforum";
 import { LibroDettaglio } from "./components/LibroDettaglio";
 import { AuthProvider } from "./context/AuthContext";
-import { Donazioni, DonazioniTeaser } from "./components/Donazioni";
+import { Supportaci } from "./components/Donazioni";
 import CookieBanner from "./components/CookieBanner";
 import { initModalA11y } from "./lib/modalA11y";
 
@@ -155,8 +154,6 @@ const Home = () => {
         <Hero />
         <ChiSiamo />
         <Eventi />
-        <Iscrizione />
-        <DonazioniTeaser />
         <Contatti />
       </main>
       <Footer />
@@ -257,7 +254,8 @@ const DEFAULT_TITLE = document.title;
 const ROUTE_TITLES = {
   "/eventi/archivio": "Archivio eventi",
   "/progetti": "Progetti",
-  "/donazioni": "Dona",
+  "/supportaci": "Supportaci",
+  "/donazioni": "Supportaci",
   "/iscrizione": "Diventa socio",
   "/club-del-libro": "Club del Libro",
   "/cineforum": "Cineforum",
@@ -369,7 +367,8 @@ function App() {
           <Route path="/la-trama-e-tratta/ludoteca" element={<Ludoteca />} />
           <Route path="/la-trama-e-tratta/giochi/:slug" element={<GiocoDettaglio />} />
           <Route path="/area-soci" element={<AreaSoci />} />
-          <Route path="/donazioni" element={<Donazioni />} />
+          <Route path="/supportaci" element={<Supportaci />} />
+          <Route path="/donazioni" element={<Supportaci />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/registrati" element={<RegisterPage />} />
           <Route path="/password-dimenticata" element={<ForgotPasswordPage />} />

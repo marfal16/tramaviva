@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useLocation, Link } from "react-router-dom";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
-import { Heart, Leaf, BookOpen, Users, CheckCircle, Copy, Loader2 } from "lucide-react";
+import Iscrizione from "./Iscrizione";
+import { Heart, Leaf, BookOpen, Users, CheckCircle, Copy, Loader2, ArrowDown } from "lucide-react";
 import { toast } from "sonner";
 import { PrivacyCheckbox, RecaptchaNotice } from "./PrivacyCheckbox";
 import { recaptchaHeaders, useRecaptcha, antiSpamMessage } from "../lib/recaptcha";
@@ -218,14 +219,31 @@ const DonationForm = ({ onSuccess }) => {
 };
 
 // ─── Pagina principale ────────────────────────────────────────────────────────
-export const Donazioni = () => {
+// ─── Pagina "Supportaci": associarsi e donare ──────────────────────────────────
+// Si apre da /supportaci; /donazioni (anche il ritorno da SumUp con ?grazie=) porta alla stessa pagina, sulla parte "Dona".
+const NAVBAR_OFFSET = 96;
+
+export const Supportaci = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname, hash } = useLocation();
   const [success, setSuccess] = useState(null);
   const [sumupState, setSumupState] = useState(null); // null | "checking" | "paid" | "unpaid"
   const formRef = useRef();
 
+  // Porta alla sezione giusta: #dona / #associati, oppure "Dona" se si arriva da /donazioni
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const target = hash || (pathname === "/donazioni" || searchParams.get("grazie") ? "#dona" : "");
+    if (!target) { window.scrollTo(0, 0); return; }
+    const t = setTimeout(() => {
+      const el = document.querySelector(target);
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.pageYOffset - NAVBAR_OFFSET;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [pathname, hash, searchParams]);
+
+  useEffect(() => {
     const grazie = searchParams.get("grazie");
     if (!grazie) return;
     setSuccess({ name: "Amico", amount: null, id: grazie, fromSumup: true });
@@ -276,13 +294,35 @@ export const Donazioni = () => {
             <span className="italic font-light">qualcosa di bello.</span>
           </h1>
           <p className="text-tv-green-deep/75 text-base md:text-lg leading-relaxed max-w-xl mx-auto">
-            Trama Viva vive grazie alle persone che ci credono. Se vuoi che queste esperienze continuino, puoi sostenerci con una donazione spontanea, grande o piccola.
+            Trama Viva vive grazie alle persone che ci credono. Puoi sostenerci con una donazione spontanea, grande o piccola,
+            oppure associarti e diventare un filo della trama.
           </p>
+
+          {/* Le due strade */}
+          <div className="mt-6 grid grid-cols-2 gap-3 max-w-md mx-auto" data-testid="supportaci-scelte">
+            <Link to="/supportaci#dona"
+              className="btn-tv flex flex-col items-center justify-center gap-0.5 px-4 py-4 rounded-3xl bg-tv-bordeaux text-tv-cream hover:bg-tv-bordeaux/90 transition-colors">
+              <span className="font-display font-black text-xl">Dona</span>
+              <span className="text-xs text-tv-cream/75 inline-flex items-center gap-1">Un contributo libero <ArrowDown size={12} aria-hidden="true" /></span>
+            </Link>
+            <Link to="/supportaci#associati"
+              className="btn-tv flex flex-col items-center justify-center gap-0.5 px-4 py-4 rounded-3xl bg-tv-orange text-tv-green-deep hover:bg-tv-orange/90 transition-colors">
+              <span className="font-display font-black text-xl">Associati</span>
+              <span className="text-xs text-tv-green-deep/75 inline-flex items-center gap-1">Diventa socio <ArrowDown size={12} aria-hidden="true" /></span>
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* ── Perché donare ── */}
-      <section className="px-6 md:px-10 py-5">
+      {/* ── Dona: perché donare ── */}
+      <section id="dona" className="px-6 md:px-10 pt-12 md:pt-16 pb-5 scroll-mt-24">
+        <div className="mx-auto max-w-3xl text-center mb-5">
+          <div className="text-xs font-bold uppercase tracking-[0.3em] text-tv-bordeaux mb-2">Dona</div>
+          <h2 className="font-display font-black text-3xl md:text-4xl leading-[0.95] text-tv-green-deep">
+            Ogni filo tiene{" "}
+            <span className="italic font-light text-tv-bordeaux">insieme la trama.</span>
+          </h2>
+        </div>
         <div className="mx-auto max-w-5xl grid sm:grid-cols-3 gap-3">
           {impact.map(({ icon: Icon, title, desc }) => (
             <div key={title} className="bg-white rounded-3xl p-4 flex items-start gap-3 shadow-[0_4px_20px_-8px_rgba(5,47,23,0.1)]">
@@ -342,12 +382,20 @@ export const Donazioni = () => {
           )}
         </div>
       </section>
+
+      {/* ── Associati ── */}
+      <div className="mt-6 md:mt-10">
+        <Iscrizione id="associati" />
+      </div>
       </main>
 
       <Footer />
     </div>
   );
 };
+
+// Nome di prima, per chi lo importa ancora
+export const Donazioni = Supportaci;
 
 // ─── Teaser per homepage ──────────────────────────────────────────────────────
 export const DonazioniTeaser = () => (
@@ -376,7 +424,7 @@ export const DonazioniTeaser = () => (
             Con una donazione spontanea aiuti Trama Viva a continuare a creare spazi di incontro, cultura e comunità.
           </p>
         </div>
-        <a href="/donazioni"
+        <a href="/supportaci#dona"
           className="relative shrink-0 bg-tv-cream text-tv-green-deep font-black px-7 py-3 rounded-full hover:bg-tv-mint transition-all shadow-[0_6px_20px_-6px_rgba(0,0,0,0.3)] hover:-translate-y-0.5 flex items-center gap-2 text-sm whitespace-nowrap">
           <Heart size={15} /> Dona ora
         </a>
@@ -385,4 +433,4 @@ export const DonazioniTeaser = () => (
   </section>
 );
 
-export default Donazioni;
+export default Supportaci;

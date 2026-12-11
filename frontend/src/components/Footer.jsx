@@ -62,12 +62,12 @@ export const Footer = () => (
               </Link>
             </li>
             <li>
-              <Link to="/donazioni" className="hover:text-tv-mint transition-colors">
+              <Link to="/supportaci#dona" className="hover:text-tv-mint transition-colors">
                 Dona
               </Link>
             </li>
             <li>
-              <a href="/#iscrizione" className="hover:text-tv-mint transition-colors">
+              <a href="/supportaci#associati" className="hover:text-tv-mint transition-colors">
                 Diventa socio
               </a>
             </li>
