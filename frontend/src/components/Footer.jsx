@@ -20,18 +20,29 @@ export const Footer = () => (
         </g>
       </svg>
     </div>
-    <div className="relative mx-auto max-w-7xl px-6 md:px-10 py-6 md:py-8">
-      <div className="grid md:grid-cols-12 gap-5 md:gap-6">
-        <div className="md:col-span-6">
-          <div className="inline-block bg-tv-cream rounded-3xl p-2 md:p-3">
-            <Logo variant="full" size={120} />
+    <div className="relative mx-auto max-w-7xl px-6 md:px-10 py-6 md:py-7">
+      <div className="grid md:grid-cols-12 gap-6">
+        {/* Logo, motto e dati ufficiali dell'associazione */}
+        <div className="md:col-span-5">
+          <div className="flex items-center gap-4">
+            <div className="shrink-0 bg-tv-cream rounded-2xl p-1.5">
+              <Logo variant="full" size={72} />
+            </div>
+            <div className="font-display font-black text-xl md:text-2xl leading-[1.05]">
+              Intrecciamo storie, persone,{" "}
+              <span className="italic font-light">opportunità.</span>
+            </div>
           </div>
-          <div className="mt-3 font-display font-black text-2xl md:text-3xl leading-[1]">
-            Intrecciamo storie, persone,{" "}
-            <span className="italic font-light">opportunità.</span>
+          <div className="mt-4 space-y-0.5 text-xs opacity-80 leading-relaxed">
+            <p>
+              <span className="font-bold">TRAMA VIVA APS</span> · Associazione di Promozione Sociale senza scopo di lucro
+            </p>
+            <p>Sede legale: Via Pastrengo 36, 80042 Boscotrecase (NA) · C.F. 90117290636</p>
+            <p>Iscritta al RUNTS, sezione APS, rep. n. 181646</p>
           </div>
         </div>
-        <div className="md:col-span-3">
+
+        <div className="md:col-span-4">
           <div className="text-xs font-bold uppercase tracking-widest opacity-70 mb-2">
             Esplora
           </div>
@@ -46,33 +57,20 @@ export const Footer = () => (
                 <a href={h} className="hover:text-tv-mint transition-colors">{l}</a>
               </li>
             ))}
-            <li>
-              <Link to="/club-del-libro" className="hover:text-tv-mint transition-colors">
-                Club del Libro
-              </Link>
-            </li>
-            <li>
-              <Link to="/cineforum" className="hover:text-tv-mint transition-colors">
-                Cineforum
-              </Link>
-            </li>
-            <li>
-              <Link to="/area-soci" className="hover:text-tv-mint transition-colors">
-                Area soci
-              </Link>
-            </li>
-            <li>
-              <Link to="/supportaci#dona" className="hover:text-tv-mint transition-colors">
-                Dona
-              </Link>
-            </li>
-            <li>
-              <a href="/supportaci#associati" className="hover:text-tv-mint transition-colors">
-                Diventa socio
-              </a>
-            </li>
+            {[
+              ["/club-del-libro", "Club del Libro"],
+              ["/cineforum", "Cineforum"],
+              ["/la-trama-e-tratta", "La Trama è Tratta"],
+              ["/area-soci", "Area soci"],
+              ["/supportaci", "Supportaci"],
+            ].map(([to, l]) => (
+              <li key={to}>
+                <Link to={to} className="hover:text-tv-mint transition-colors">{l}</Link>
+              </li>
+            ))}
           </ul>
         </div>
+
         <div className="md:col-span-3">
           <div className="text-xs font-bold uppercase tracking-widest opacity-70 mb-2">
             Seguici
@@ -86,96 +84,71 @@ export const Footer = () => (
               data-testid="footer-instagram"
               className="flex items-center gap-2 hover:text-tv-mint transition-colors text-sm"
             >
-              <Instagram size={18} /> @tramavivaaps
+              <Instagram size={16} /> @tramavivaaps
             </a>
-
-          {/* Facebook */}
-              <a
-                href="https://www.facebook.com/share/1DfEqcoruN/?mibextid=wwXIfr"
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
-                data-testid="footer-facebook"
-                className="flex items-center gap-2 hover:text-tv-mint transition-colors text-sm"
-              >
-                <Facebook size={18} /> Trama Viva APS
-              </a>
-          
-              {/* TikTok */}
-              <a
-                href="https://www.tiktok.com/@tramavivaaps"
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
-                data-testid="footer-tiktok"
-                className="flex items-center gap-2 hover:text-tv-mint transition-colors text-sm"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"/>
-                </svg> 
-                @tramavivaaps
-              </a>
-            
+            <a
+              href="https://www.facebook.com/share/1DfEqcoruN/?mibextid=wwXIfr"
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
+              data-testid="footer-facebook"
+              className="flex items-center gap-2 hover:text-tv-mint transition-colors text-sm"
+            >
+              <Facebook size={16} /> Trama Viva APS
+            </a>
+            <a
+              href="https://www.tiktok.com/@tramavivaaps"
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
+              data-testid="footer-tiktok"
+              className="flex items-center gap-2 hover:text-tv-mint transition-colors text-sm"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"/>
+              </svg>
+              @tramavivaaps
+            </a>
             <a
               href="mailto:tramavivaaps@gmail.com"
               data-testid="footer-email"
               className="flex items-center gap-2 hover:text-tv-mint transition-colors text-sm"
             >
-              <Mail size={18} /> tramavivaaps@gmail.com
+              <Mail size={16} /> tramavivaaps@gmail.com
             </a>
           </div>
         </div>
       </div>
 
-      {/* Dati ufficiali dell'associazione */}
-      <div className="mt-5 pt-4 border-t border-tv-cream/15">
-        <div className="text-xs font-bold uppercase tracking-widest opacity-70 mb-1.5">
-          Informazioni associative
-        </div>
-
-        <div className="space-y-0.5 text-xs md:text-sm opacity-80">
-          <p>
-            <span className="font-bold">TRAMA VIVA APS</span> · Associazione di Promozione Sociale senza scopo di lucro
-          </p>
-          <p>
-            Sede legale: Via Pastrengo 36, 80042 Boscotrecase (NA) · C.F. 90117290636
-          </p>
-          <p>
-            Iscritta al RUNTS, sezione APS, rep. n. 181646
-          </p>
-        </div>
+      {/* Link legali e copyright sulla stessa riga */}
+      <div className="mt-5 pt-3 border-t border-tv-cream/15 flex flex-col md:flex-row md:items-center md:justify-between gap-2 text-xs">
+        <nav aria-label="Informazioni legali" className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link to="/privacy-policy" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Privacy Policy</Link>
+          <Link to="/cookie-policy" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Cookie Policy</Link>
+          <Link to="/condizioni" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Condizioni di iscrizione e rimborso</Link>
+          <Link to="/accessibilita" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Accessibilità</Link>
+        </nav>
+        <div className="opacity-80">© {new Date().getFullYear()} APS Trama Viva — Ogni filo conta. Fatto con cura, amore e qualche caffè.</div>
       </div>
 
-      <nav aria-label="Informazioni legali" className="mt-4 pt-3 border-t border-tv-cream/15 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <Link to="/privacy-policy" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Privacy Policy</Link>
-        <Link to="/cookie-policy" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Cookie Policy</Link>
-        <Link to="/condizioni" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Condizioni di iscrizione e rimborso</Link>
-        <Link to="/accessibilita" className="underline underline-offset-2 hover:text-tv-mint transition-colors">Accessibilità</Link>
-      </nav>
-
       {/* Attribuzione richiesta dai termini d'uso dell'API TMDB (locandine film del Cineforum) */}
-      <div className="mt-3 pt-3 border-t border-tv-cream/15 flex flex-col sm:flex-row sm:items-center gap-3 text-xs">
+      <div className="mt-3 flex items-start gap-3 text-[11px] leading-snug opacity-70">
         <a
           href="https://www.themoviedb.org"
           target="_blank"
           rel="noopener noreferrer"
           referrerPolicy="no-referrer"
-          className="inline-block self-start bg-tv-cream rounded-lg px-2.5 py-1.5 shrink-0"
+          className="inline-block shrink-0 bg-tv-cream rounded-md px-2 py-1 mt-0.5"
         >
-          <img src="/tmdb-logo.svg" alt="The Movie Database (TMDB)" width="110" height="8" style={{ width: 110, height: "auto" }} className="block" />
+          <img src="/tmdb-logo.svg" alt="The Movie Database (TMDB)" width="80" height="6" style={{ width: 80, height: "auto" }} className="block" />
           <span className="sr-only"> (si apre in una nuova scheda)</span>
         </a>
-        <p className="opacity-80 leading-relaxed">
+        <p>
           <span lang="en">This product uses the TMDB API but is not endorsed or certified by TMDB.</span>{" "}
           (Questo prodotto usa le API di TMDB ma non è approvato né certificato da TMDB.){" "}
           Copertine e locandine appartengono ai rispettivi titolari e sono mostrate a scopo illustrativo: per segnalazioni o richieste di rimozione scrivi a{" "}
           <a href="mailto:tramavivaaps@gmail.com" className="underline underline-offset-2 hover:text-tv-mint transition-colors">tramavivaaps@gmail.com</a>.
         </p>
-      </div>
-
-      <div className="mt-3 pt-3 border-t border-tv-cream/15 flex flex-col md:flex-row justify-between gap-1 md:gap-4 text-xs">
-        <div>© {new Date().getFullYear()} APS Trama Viva — Ogni filo conta.</div>
-        <div>Fatto con cura, amore e qualche caffè.</div>
       </div>
     </div>
   </footer>
