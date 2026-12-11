@@ -481,80 +481,137 @@ const SoldOutRibbon = () => (
   </div>
 );
 
-const FeaturedCard = ({ ev, onParticipate }) => (
-  <article
-    data-testid={`event-featured-${ev.id}`}
-    className="relative bg-tv-green-deep text-tv-cream rounded-[2.5rem] p-7 md:p-12 mb-6 md:mb-8 overflow-hidden grid md:grid-cols-12 gap-8 items-center"
-  >
-    <div className="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-tv-green/40 blur-3xl pointer-events-none" />
-    <div className="absolute -bottom-20 -left-20 w-72 h-72 rounded-full bg-tv-sky/30 blur-3xl pointer-events-none" />
-    <div className="relative md:col-span-7">
-      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-tv-orange text-tv-green-deep text-[11px] font-bold uppercase tracking-wider">
-        <Star size={12} fill="currentColor" /> In evidenza · {ev.category}
-      </div>
-      <h3 className="mt-5 font-display font-black text-4xl md:text-5xl lg:text-6xl leading-[0.95]">
-        {ev.title}
-      </h3>
-     {/* <p className="mt-4 text-base md:text-lg opacity-85 max-w-xl whitespace-pre-wrap">
-        {ev.description}
-      </p> */}
-      <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <div className="flex items-center gap-2"><CalendarIcon size={15} /> {fmtDate(ev.date)}</div>
-        {ev.time && <div className="flex items-center gap-2"><Clock size={15} /> {ev.time}</div>}
-        {(ev.location || ev.maps_url) && <div className="flex items-center gap-2"><MapPin size={15} /> <PlaceLink place={ev.location} url={ev.maps_url} /></div>}
-        {ev.spots <= 5 && (
-          <div className="flex items-center gap-2">
-            <Users size={15} />
-            {ev.spots <= 0 ? (
-              <span className="font-bold text-tv-orange">Tutti i posti sono andati!</span>
-            ) : ev.spots === 1 ? (
-              <span className="font-bold text-tv-orange">⚡ Ultimo posto disponibile!</span>
-            ) : (
-              <span className="font-bold text-tv-orange">⚡ Ultimi {ev.spots} posti!</span>
+// Quanti giorni mancano all'evento, detto a parole
+const daysToGo = (iso) => {
+  if (!iso) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  const today = new Date();
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const diff = Math.round((new Date(y, m - 1, d) - t0) / 86400000);
+  if (diff < 0) return null;
+  if (diff === 0) return "È oggi!";
+  if (diff === 1) return "Manca un giorno";
+  return `Mancano ${diff} giorni`;
+};
+
+const FEATURED_MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+const FeaturedCard = ({ ev }) => {
+  const soldOut = ev.spots <= 0;
+  const detailUrl = `/eventi/${ev.slug || ev.id}`;
+  const countdown = daysToGo(ev.date);
+  const [, mm, dd] = (ev.date || "").split("-");
+  return (
+    // Cornice dorata attorno a tutta la scheda
+    <div className="mb-6 md:mb-8 rounded-[2.75rem] p-[3px] bg-gradient-to-br from-[#F3D98B] via-[#B8892A] to-[#F3D98B] shadow-[0_30px_80px_-30px_rgba(166,124,27,0.6)]">
+      <article
+        data-testid={`event-featured-${ev.id}`}
+        className="relative bg-tv-green-deep text-tv-cream rounded-[2.6rem] p-7 md:p-12 overflow-hidden grid md:grid-cols-12 gap-8 md:gap-10 items-center"
+      >
+        {/* Luci e fili sullo sfondo */}
+        <div className="absolute -top-24 -right-16 w-96 h-96 rounded-full bg-[#D4AF37]/25 blur-3xl pointer-events-none" aria-hidden="true" />
+        <div className="absolute -bottom-28 -left-20 w-96 h-96 rounded-full bg-tv-orange/20 blur-3xl pointer-events-none" aria-hidden="true" />
+        <svg className="absolute inset-0 w-full h-full opacity-[0.09] pointer-events-none" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true">
+          <g stroke="#F3D98B" strokeWidth="1.3" fill="none">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <path key={i} d={`M-20 ${60 + i * 50} C 300 ${10 + i * 50}, 600 ${130 + i * 50}, 1020 ${40 + i * 50}`} />
+            ))}
+          </g>
+        </svg>
+
+        {/* Testo */}
+        <div className="relative md:col-span-7 order-2 md:order-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#F3D98B] via-[#D4AF37] to-[#B8892A] text-tv-green-deep text-[11px] font-black uppercase tracking-[.16em] shadow-[0_6px_18px_-8px_rgba(212,175,55,0.8)]">
+              <Star size={12} fill="currentColor" aria-hidden="true" /> In primo piano
+            </span>
+            {ev.category && (
+              <span className="px-3 py-1.5 rounded-full border border-tv-cream/25 text-[11px] font-bold uppercase tracking-wider text-tv-cream/85">
+                {ev.category}
+              </span>
             )}
           </div>
-        )}
-      </div>
-      {ev.contributo > 0 && (
-        <div className="mt-2 flex items-center gap-2 text-sm font-semibold">
-          💶 Contributo: {ev.contributo}€
-        </div>
-      )}
-      <div className="mt-7">
-        {ev.spots <= 0 ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <Link to={`/eventi/${ev.slug || ev.id}#prenota`} data-testid={`event-featured-waitlist-${ev.id}`}
-                className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold bg-tv-orange text-tv-green-deep hover:bg-tv-orange/85">
-                Mettiti in lista d'attesa <ArrowRight size={16} />
-              </Link>
-              <Link to={`/eventi/${ev.slug || ev.id}`} data-testid={`event-featured-detail-${ev.id}`}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full font-bold text-sm text-tv-cream border border-tv-cream/30 hover:border-tv-cream/60 transition-all">
-                Vedi dettagli
-              </Link>
+
+          <h3 className="mt-5 font-display font-black text-4xl md:text-6xl lg:text-7xl leading-[0.92] tracking-tight">
+            <Link to={detailUrl} className="hover:text-[#F3D98B] transition-colors">{ev.title}</Link>
+          </h3>
+
+          {countdown && !soldOut && (
+            <div className="mt-4 inline-flex items-center gap-2 text-[#F3D98B] font-display font-black text-lg md:text-xl italic">
+              <span className="relative flex w-2.5 h-2.5" aria-hidden="true">
+                <span className="absolute inline-flex w-full h-full rounded-full bg-[#F3D98B] opacity-60 animate-ping" />
+                <span className="relative inline-flex w-2.5 h-2.5 rounded-full bg-[#F3D98B]" />
+              </span>
+              {countdown}
             </div>
-            <p className="text-sm text-tv-cream/75">Più persone si mettono in lista, più ci diamo da fare per aprire nuovi posti: una sala più grande, una seconda data, un turno in più.</p>
+          )}
+
+          <div className="mt-6 flex flex-wrap gap-2 text-sm">
+            <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-tv-cream/10 border border-tv-cream/15"><CalendarIcon size={15} aria-hidden="true" /> {fmtDate(ev.date)}</span>
+            {ev.time && <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-tv-cream/10 border border-tv-cream/15"><Clock size={15} aria-hidden="true" /> {ev.time}</span>}
+            {(ev.location || ev.maps_url) && (
+              <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-tv-cream/10 border border-tv-cream/15"><MapPin size={15} aria-hidden="true" /> <PlaceLink place={ev.location} url={ev.maps_url} /></span>
+            )}
+            {ev.contributo > 0 && (
+              <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-tv-cream/10 border border-tv-cream/15 font-semibold"><Euro size={15} aria-hidden="true" /> Contributo {ev.contributo} €</span>
+            )}
           </div>
-        ) : (
-          <Link to={`/eventi/${ev.slug || ev.id}`} data-testid={`event-featured-detail-${ev.id}`}
-            className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold bg-tv-orange text-tv-green-deep hover:bg-tv-orange/80">
-            Vedi dettagli e Partecipa <ArrowRight size={16} />
+
+          {ev.spots > 0 && ev.spots <= 5 && (
+            <div className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-tv-orange">
+              <Users size={15} aria-hidden="true" />
+              {ev.spots === 1 ? "Ultimo posto disponibile!" : `Ultimi ${ev.spots} posti!`}
+            </div>
+          )}
+
+          <div className="mt-8">
+            {soldOut ? (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link to={`${detailUrl}#prenota`} data-testid={`event-featured-waitlist-${ev.id}`}
+                    className={`btn-tv inline-flex items-center gap-2 px-7 py-4 rounded-full font-bold text-base ${GOLD_BUTTON}`}>
+                    Mettiti in lista d'attesa <ArrowRight size={18} />
+                  </Link>
+                  <Link to={detailUrl} data-testid={`event-featured-detail-${ev.id}`}
+                    className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full font-bold text-sm text-tv-cream border border-tv-cream/30 hover:border-tv-cream/60 transition-all">
+                    Vedi dettagli
+                  </Link>
+                </div>
+                <p className="text-sm text-tv-cream/75 max-w-md">Più persone si mettono in lista, più ci diamo da fare per aprire nuovi posti: una sala più grande, una seconda data, un turno in più.</p>
+              </div>
+            ) : (
+              <Link to={detailUrl} data-testid={`event-featured-detail-${ev.id}`}
+                className={`btn-tv inline-flex items-center gap-2 px-7 py-4 rounded-full font-bold text-base ${GOLD_BUTTON}`}>
+                Prenota il tuo posto <ArrowRight size={18} />
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {/* Immagine con il "biglietto" della data */}
+        <div className="relative md:col-span-5 order-1 md:order-2 flex items-center justify-center">
+          <Link to={detailUrl} tabIndex={-1} aria-hidden="true" className="group relative block w-full max-w-[22rem]">
+            <div className="absolute inset-0 rounded-[2rem] bg-gradient-to-br from-[#F3D98B] to-[#B8892A] rotate-3 scale-[1.02] opacity-80" />
+            <div className="relative rounded-[2rem] overflow-hidden ring-4 ring-[#F3D98B]/70 -rotate-2 transition-transform duration-500 group-hover:rotate-0 shadow-[0_25px_60px_-20px_rgba(0,0,0,0.6)]">
+              {ev.has_image ? (
+                <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt="" loading="lazy" style={eventImgStyle(ev)} className={`w-full aspect-square ${eventImgFit(ev)} transition-transform duration-700 group-hover:scale-105`} />
+              ) : (
+                <div className="w-full aspect-square bg-tv-cream/10 flex items-center justify-center text-[9rem] leading-none">{ev.emoji}</div>
+              )}
+              {soldOut && <SoldOutRibbon />}
+            </div>
+            {dd && (
+              <div className="absolute -bottom-5 -left-4 md:-left-6 rotate-[-6deg] bg-tv-cream text-tv-green-deep rounded-2xl px-4 py-2.5 text-center shadow-xl border-2 border-[#D4AF37]">
+                <div className="font-display font-black text-3xl leading-none">{Number(dd)}</div>
+                <div className="text-[11px] font-black uppercase tracking-[.2em] text-tv-bordeaux">{FEATURED_MONTHS[Number(mm) - 1]}</div>
+              </div>
+            )}
           </Link>
-        )}
-      </div>
+        </div>
+      </article>
     </div>
-    <div className="relative md:col-span-5 flex items-center justify-center">
-      <div className="relative">
-        {ev.has_image ? (
-          <img src={ev.image_url || `${API}/events/${ev.id}/image`} alt={ev.title} loading="lazy" style={eventImgStyle(ev)} className={`w-full max-w-xs rounded-2xl ${eventImgFit(ev)} aspect-square`} />
-        ) : (
-          <span className="text-[10rem] md:text-[12rem] leading-none">{ev.emoji}</span>
-        )}
-        {ev.spots <= 0 && <SoldOutRibbon />}
-      </div>
-    </div>
-  </article>
-);
+  );
+};
 
 // Eventi "in vetrina": cornice e pulsante dorati (si attiva dall'admin)
 const GOLD_BUTTON = "bg-gradient-to-r from-[#F3D98B] via-[#D4AF37] to-[#B8892A] text-tv-green-deep shadow-[0_8px_24px_-10px_rgba(166,124,27,0.7)] hover:brightness-105";
