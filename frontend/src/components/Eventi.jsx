@@ -402,30 +402,49 @@ const PastEvents = ({ events }) => {
   const past = sortPastDesc(events);
   if (past.length === 0) return null;
   return (
-    <div data-testid="past-events">
-          <div className="mt-16 mb-6 flex items-center gap-4">
-            <div className="flex-1 border-t border-tv-green-deep/10" />
-            <span className="text-xs font-bold uppercase tracking-[0.3em] text-tv-green-deep/75">Storico eventi</span>
-            <div className="flex-1 border-t border-tv-green-deep/10" />
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
-            {past.slice(0, PAST_PREVIEW).map((ev) => (
-              <PastEventCard key={ev.id} ev={ev} />
-            ))}
-          </div>
-          <div className="mt-8 text-center">
-            <Link
-              to="/eventi/archivio"
-              data-testid="eventi-archivio-link"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold text-sm bg-white text-tv-green-deep border border-tv-green-deep/15 hover:bg-tv-sky/30 transition-colors"
-            >
-              {past.length > PAST_PREVIEW
-                ? `Vedi tutti i ${past.length} eventi passati`
-                : "Vedi l'archivio degli eventi"}{" "}
-              <ArrowRight size={16} />
-            </Link>
+    <div data-testid="past-events" className="mt-16 md:mt-20 relative rounded-[2.5rem] bg-tv-green-deep/[0.04] border border-tv-green-deep/10 px-5 py-8 md:p-12 overflow-hidden">
+      <svg className="absolute inset-0 w-full h-full opacity-[0.06] pointer-events-none" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+        <g stroke="#2D3A18" strokeWidth="1.3" fill="none">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <path key={i} d={`M-20 ${40 + i * 55} C 300 ${-10 + i * 55}, 650 ${110 + i * 55}, 1020 ${20 + i * 55}`} />
+          ))}
+        </g>
+      </svg>
+      <div className="relative flex flex-col md:flex-row md:items-end md:justify-between gap-5 mb-8 md:mb-10">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-[0.3em] text-tv-bordeaux mb-3">Storico eventi</div>
+          <h3 className="font-display font-black text-3xl md:text-5xl leading-[0.95] text-tv-green-deep">
+            Com'è <span className="italic font-light text-tv-bordeaux">andata</span>
+          </h3>
+          <p className="mt-3 text-tv-green-deep/75 max-w-md">
+            Ad ogni evento la trama diventa più fitta.
+          </p>
+        </div>
+        <div className="flex items-center gap-4 md:flex-col md:items-end">
+          <div className="text-left md:text-right">
+            <div className="font-display font-black text-4xl md:text-5xl text-tv-green-deep leading-none">{past.length}</div>
+            <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/70 mt-1">appuntamenti già fatti</div>
           </div>
         </div>
+      </div>
+      <div className="relative grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+        {past.slice(0, PAST_PREVIEW).map((ev, i) => (
+          <PastEventCard key={ev.id} ev={ev} tilt={i} />
+        ))}
+      </div>
+      <div className="relative mt-10 text-center">
+        <Link
+          to="/eventi/archivio"
+          data-testid="eventi-archivio-link"
+          className="btn-tv inline-flex items-center gap-2 px-6 py-3 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85"
+        >
+          {past.length > PAST_PREVIEW
+            ? `Sfoglia tutti i ${past.length} eventi passati`
+            : "Vedi l'archivio degli eventi"}{" "}
+          <ArrowRight size={16} />
+        </Link>
+      </div>
+    </div>
   );
 };
 
@@ -742,44 +761,58 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
   );
 };
 
-export const PastEventCard = ({ ev }) => (
-  <Link
-    to={`/eventi/${ev.slug || ev.id}`}
-    data-testid={`event-card-${ev.id}`}
-    className="group bg-white border border-tv-green-deep/[0.08] rounded-2xl overflow-hidden flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_8px_24px_-8px_rgba(5,47,23,0.15)] hover:border-tv-green-deep/20"
-  >
-    {ev.has_image ? (
-      <div className="overflow-hidden h-28">
-        <img
-          src={ev.image_url || `${API}/events/${ev.id}/image`}
-          alt={ev.title}
-          loading="lazy"
-          style={eventImgStyle(ev)}
-          className={`w-full h-full ${eventImgFit(ev)} transition-all duration-500 group-hover:scale-105`}
-        />
+// Inclinazioni alternate, come foto appoggiate sul tavolo (si raddrizzano al passaggio del mouse)
+const PAST_TILTS = ["-rotate-2", "rotate-1", "-rotate-1", "rotate-2"];
+const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+export const PastEventCard = ({ ev, tilt }) => {
+  const [y, m, d] = String(ev.date || "").split("-");
+  const photos = (ev.gallery || []).length;
+  const tiltClass = tilt == null ? "" : PAST_TILTS[tilt % PAST_TILTS.length];
+  return (
+    <Link
+      to={`/eventi/${ev.slug || ev.id}`}
+      data-testid={`event-card-${ev.id}`}
+      className={`group block bg-white rounded-2xl p-2.5 pb-4 shadow-[0_10px_30px_-14px_rgba(45,58,24,0.35)] border border-tv-green-deep/[0.06] transition-all duration-300 hover:rotate-0 hover:-translate-y-1.5 hover:shadow-[0_22px_45px_-18px_rgba(45,58,24,0.45)] ${tiltClass}`}
+    >
+      <div className="relative overflow-hidden rounded-xl aspect-[4/3] bg-tv-green-deep/[0.06]">
+        {ev.has_image ? (
+          <img
+            src={ev.image_url || `${API}/events/${ev.id}/image`}
+            alt=""
+            loading="lazy"
+            style={eventImgStyle(ev)}
+            className={`w-full h-full ${eventImgFit(ev)} transition-transform duration-700 group-hover:scale-105`}
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-5xl">{ev.emoji}</div>
+        )}
+        {d && (
+          <div className="absolute top-2 left-2 bg-tv-cream/95 text-tv-green-deep rounded-lg px-2 py-1 text-center leading-none shadow">
+            <div className="font-display font-black text-base">{Number(d)}</div>
+            <div className="text-[9px] font-black uppercase tracking-wider text-tv-bordeaux mt-0.5">{MONTHS_SHORT[Number(m) - 1]} {String(y).slice(2)}</div>
+          </div>
+        )}
+        {photos > 0 && (
+          <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-tv-green-deep/85 text-tv-cream text-[10px] font-bold">
+            {photos} foto
+          </div>
+        )}
       </div>
-    ) : (
-      <div className="h-12 flex items-center justify-center pt-3">
-        <span className="text-3xl opacity-35 group-hover:opacity-55 transition-opacity">{ev.emoji}</span>
+      <div className="px-1.5 pt-3">
+        <span className={`inline-block max-w-full truncate align-top px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${categoryColor[ev.category] || "bg-tv-sky text-tv-green-deep"}`}>
+          {ev.category}
+        </span>
+        <h3 className="mt-1.5 font-display font-black text-sm md:text-base leading-tight text-tv-green-deep line-clamp-2">
+          {ev.title}
+        </h3>
+        <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-tv-green-deep/60 group-hover:text-tv-bordeaux transition-colors">
+          Rivivilo <ArrowRight size={12} className="group-hover:translate-x-0.5 transition-transform" />
+        </div>
       </div>
-    )}
-    <div className="p-3.5 flex flex-col flex-1">
-      <span className={`self-start px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider mb-2 ${categoryColor[ev.category] || "bg-tv-sky text-tv-green-deep"}`}>
-        {ev.category}
-      </span>
-      <h3 className="font-display font-black text-sm leading-tight text-tv-green-deep/75 group-hover:text-tv-green-deep transition-colors">
-        {ev.title}
-      </h3>
-      <div className="mt-1.5 flex items-center gap-1 text-[10px] text-tv-green-deep/75">
-        <CalendarIcon size={10} />
-        {new Date(ev.date).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}
-      </div>
-      <div className="mt-auto pt-3 flex items-center justify-end">
-        <ArrowRight size={13} className="text-tv-green-deep/20 group-hover:text-tv-green-deep/75 group-hover:translate-x-0.5 transition-all" />
-      </div>
-    </div>
-  </Link>
-);
+    </Link>
+  );
+};
 
 // ---------- Calendar view ----------
 // Anteprima evento grande per la vista calendario: foto a sinistra, dettagli a destra
