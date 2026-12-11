@@ -95,9 +95,15 @@ h1, h2, h3, h4, h5, h6, .font-display {
     animation: marquee 28s linear infinite;
 }
 
-/* Banner eventi: si ferma al passaggio del mouse o con il focus da tastiera */
-.marquee-pausable:hover .marquee-track,
-.marquee-pausable:focus-within .marquee-track {
+/* Banner eventi: si ferma al passaggio del mouse o con il focus da tastiera.
+   Solo sui dispositivi con mouse: sui telefoni un tocco lascia attivo :hover (e il focus)
+   e il banner restava fermo. */
+@media (hover: hover) and (pointer: fine) {
+    .marquee-pausable:hover .marquee-track {
+        animation-play-state: paused;
+    }
+}
+.marquee-pausable:has(:focus-visible) .marquee-track {
     animation-play-state: paused;
 }
 
@@ -171,6 +177,14 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     }
     .reveal { opacity: 1; transform: none; }
     .marquee-track { animation: none; }
+    /* Con "riduci movimento" (su molti Android attivo anche in risparmio energetico) il banner eventi
+       non scorre da solo: si fa scorrere col dito, invece di restare fermo sui primi eventi. */
+    .marquee-pausable {
+        overflow-x: auto !important;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .marquee-pausable::-webkit-scrollbar { display: none; }
 }
 
 /* Button glow */
