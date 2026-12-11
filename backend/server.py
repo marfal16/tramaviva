@@ -1540,6 +1540,11 @@ class ProjectIn(BaseModel):
     intro_text: str = Field(default="", max_length=8000)
     event_categories: List[str] = Field(default_factory=list, max_length=10)
     topics: List[ProjectTopic] = Field(default_factory=list, max_length=30)
+    # Progetti come la Bottega, dove contano prima gli argomenti (le vetrine) e gli eventi sono un di più:
+    # niente «Prossimo appuntamento» in copertina e nella scheda, eventi in fondo alla pagina.
+    events_secondary: bool = False
+    topics_title: str = Field(default="", max_length=80)   # titolo sopra gli argomenti, es. «In vetrina»
+    events_title: str = Field(default="", max_length=80)   # titolo della sezione eventi, es. «Laboratori creativi»
     published: bool = True
 
     @field_validator("cover_url")

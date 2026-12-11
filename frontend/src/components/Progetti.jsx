@@ -145,7 +145,8 @@ export const ProgettiPage = () => {
             const c = colorOf(p.color);
             const cover = p.cover_url ? { src: cdnThumb(p.cover_url, 900) } : null;
             // undefined = date non ancora arrivate (non si mostra nulla), null = nessuna data in programma
-            const next = events ? projectEvents(p, events).upcoming[0] || null : undefined;
+            // Con gli eventi in secondo piano (es. la Bottega) la scheda non annuncia date
+            const next = events && !p.events_secondary ? projectEvents(p, events).upcoming[0] || null : undefined;
             return (
               <Link
                 key={p.id}
@@ -469,9 +470,9 @@ const NextUp = ({ ev, total }) => {
   );
 };
 
-const Appointments = ({ upcoming, last }) => (
+const Appointments = ({ upcoming, last, title, secondary }) => (secondary && upcoming.length === 0 ? null : (
   <section id="appuntamenti" className="mt-16 md:mt-24 scroll-mt-32" data-testid="progetto-eventi">
-    <h2 className="font-display font-black text-2xl md:text-3xl text-tv-green-deep">Prossimi appuntamenti</h2>
+    <h2 className="font-display font-black text-2xl md:text-3xl text-tv-green-deep">{title || "Prossimi appuntamenti"}</h2>
     {upcoming.length > 0 ? (
       <>
         <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -519,7 +520,7 @@ const Appointments = ({ upcoming, last }) => (
       </div>
     )}
   </section>
-);
+));
 
 export const ProgettoDettaglio = () => {
   const { slug } = useParams();
@@ -568,8 +569,13 @@ export const ProgettoDettaglio = () => {
   const topics = (project.topics || []).filter((t) => t.title || t.text || t.image_url);
   const { upcoming, past } = projectEvents(project, events || []);
   const cover = project.cover_url ? { src: cdnThumb(project.cover_url, 1400) } : null;
+  // Eventi in secondo piano (es. la Bottega): prima gli argomenti, eventi e foto in fondo, nessun «Prossimo» in copertina
+  const secondary = !!project.events_secondary;
   // Con date in programma la sezione sale subito dopo l'introduzione; senza, resta in fondo
-  const appointments = events && <Appointments upcoming={upcoming} last={past[0]} />;
+  const appointments = events && (
+    <Appointments upcoming={upcoming} last={past[0]} title={project.events_title} secondary={secondary} />
+  );
+  const eventsFirst = upcoming.length > 0 && !secondary;
 
   return (
     <Shell>
@@ -592,7 +598,7 @@ export const ProgettoDettaglio = () => {
           </div>
           <h1 className="mt-6 font-display font-black text-4xl md:text-5xl lg:text-6xl leading-[0.95]">{project.title}</h1>
           {project.summary && <p className="mt-5 text-base md:text-lg max-w-xl leading-snug">{project.summary}</p>}
-          {upcoming[0] && <NextUp ev={upcoming[0]} total={upcoming.length} />}
+          {upcoming[0] && !secondary && <NextUp ev={upcoming[0]} total={upcoming.length} />}
         </div>
         {cover && (
           <img src={cover.src} alt="" className="w-full h-64 md:h-full min-h-[280px] object-cover" />
@@ -613,11 +619,15 @@ export const ProgettoDettaglio = () => {
         </section>
       )}
 
-      {upcoming.length > 0 && appointments}
+      {eventsFirst && appointments}
 
       {/* Argomenti */}
       {topics.length > 0 && (
-        <section className="mt-14 md:mt-20 space-y-14 md:space-y-20" data-testid="progetto-argomenti">
+        <section className="mt-14 md:mt-20" data-testid="progetto-argomenti">
+          {project.topics_title && (
+            <h2 className="mb-8 md:mb-10 font-display font-black text-3xl md:text-4xl leading-tight text-tv-green-deep">{project.topics_title}</h2>
+          )}
+          <div className="space-y-14 md:space-y-20">
           {topics.map((t, i) => (
             <article key={t.id} className="grid md:grid-cols-2 gap-8 md:gap-12 items-center">
               {t.image_url && (
@@ -644,13 +654,16 @@ export const ProgettoDettaglio = () => {
               </div>
             </article>
           ))}
+          </div>
         </section>
       )}
 
-      {/* Foto degli eventi passati */}
-      <ProjectPhotos slug={project.slug} />
+      {/* Foto degli eventi passati: con gli eventi in secondo piano vengono dopo gli appuntamenti */}
+      {!secondary && <ProjectPhotos slug={project.slug} />}
 
-      {upcoming.length === 0 && appointments}
+      {!eventsFirst && appointments}
+
+      {secondary && <ProjectPhotos slug={project.slug} />}
 
       {/* Altri progetti */}
       {others.length > 0 && (

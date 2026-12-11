@@ -19,6 +19,7 @@ const EMPTY_TOPIC = () => ({ id: newId(), title: "", text: "", image_url: "", im
 const EMPTY_PROJECT = {
   title: "", tag: "", summary: "", icon: "sparkles", color: "green", cover_url: "",
   intro_title: "", intro_text: "", event_categories: [], topics: [], published: true,
+  events_secondary: false, topics_title: "", events_title: "",
 };
 
 const errorText = (e, fallback) => {
@@ -149,6 +150,8 @@ const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDel
       title: form.title.trim(), tag: form.tag.trim(), summary: form.summary.trim(), icon: form.icon, color: form.color,
       cover_url: (form.cover_url || "").trim() || null, intro_title: form.intro_title.trim(), intro_text: form.intro_text.trim(),
       event_categories: form.event_categories, topics, published: form.published,
+      events_secondary: !!form.events_secondary,
+      topics_title: (form.topics_title || "").trim(), events_title: (form.events_title || "").trim(),
     };
     setSaving(true);
     try {
@@ -264,6 +267,24 @@ const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDel
                 </label>
               ))}
             </div>
+          </div>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" checked={!!form.events_secondary} onChange={(e) => setForm((f) => ({ ...f, events_secondary: e.target.checked }))} className="w-5 h-5 mt-0.5" />
+            <span>
+              <span className="block text-sm font-bold text-tv-green-deep">Eventi in secondo piano</span>
+              <span className="block text-xs text-tv-green-deep/60">
+                Per progetti come la Bottega, dove contano prima gli argomenti: gli argomenti vengono subito dopo l'introduzione,
+                gli eventi e le loro foto finiscono in fondo alla pagina, e il «Prossimo appuntamento» non compare né in copertina né nella scheda del progetto.
+              </span>
+            </span>
+          </label>
+          <div className="grid md:grid-cols-2 gap-4">
+            <Field id="p-topics-title" title="Titolo sopra gli argomenti (facoltativo)" hint="Per esempio: In vetrina. Vuoto: nessun titolo.">
+              <input id="p-topics-title" className={input} value={form.topics_title || ""} onChange={set("topics_title")} maxLength={80} />
+            </Field>
+            <Field id="p-events-title" title="Titolo della sezione eventi (facoltativo)" hint="Vuoto: «Prossimi appuntamenti».">
+              <input id="p-events-title" className={input} value={form.events_title || ""} onChange={set("events_title")} maxLength={80} placeholder="Per esempio: Laboratori creativi" />
+            </Field>
           </div>
         </div>
       </section>
