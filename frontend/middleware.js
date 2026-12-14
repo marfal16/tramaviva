@@ -1,4 +1,6 @@
-const BOT_RE = /facebookexternalhit|twitterbot|telegrambot|whatsapp|linkedinbot|slackbot|discordbot|applebot|bingbot|googlebot|yandexbot|duckduckbot|baiduspider|sogou|exabot|ia_archiver/i;
+// Solo i bot che generano anteprime dei link. I motori di ricerca (Googlebot, Bingbot...)
+// NON stanno qui: devono ricevere la pagina vera, non una pagina vuota con redirect.
+const BOT_RE = /facebookexternalhit|twitterbot|telegrambot|whatsapp|linkedinbot|slackbot|discordbot/i;
 
 const BACKEND = process.env.REACT_APP_BACKEND_URL || process.env.BACKEND_URL || '';
 const SITE = 'https://www.tramavivaaps.com';
@@ -31,14 +33,66 @@ const STATIC_PAGES = {
 };
 
 export const config = {
-  matcher: ['/eventi/:slug*', '/Cineforum', '/cineforum', '/club-del-libro', '/ClubDelLibro'],
+  matcher: ['/sitemap.xml', '/eventi/:slug*', '/Cineforum', '/cineforum', '/club-del-libro', '/ClubDelLibro'],
 };
 
+// Pagine pubbliche fisse da segnalare ai motori di ricerca
+const SITEMAP_PAGES = [
+  ['/', '1.0'],
+  ['/progetti', '0.8'],
+  ['/eventi/archivio', '0.6'],
+  ['/club-del-libro', '0.8'],
+  ['/club-del-libro/libreria', '0.5'],
+  ['/cineforum', '0.8'],
+  ['/cineforum/cineteca', '0.5'],
+  ['/la-trama-e-tratta', '0.8'],
+  ['/la-trama-e-tratta/ludoteca', '0.5'],
+  ['/iscrizione', '0.6'],
+  ['/supportaci', '0.6'],
+  ['/privacy-policy', '0.2'],
+  ['/cookie-policy', '0.2'],
+  ['/condizioni', '0.2'],
+  ['/accessibilita', '0.2'],
+];
+
+async function fetchJson(path) {
+  try {
+    const res = await fetch(`${BACKEND}${path}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function sitemap() {
+  const [events, projects] = await Promise.all([fetchJson('/api/events'), fetchJson('/api/projects')]);
+  const urls = SITEMAP_PAGES.map(([path, priority]) => ({ loc: SITE + path, priority }));
+  for (const p of projects) {
+    if (p && p.slug) urls.push({ loc: `${SITE}/progetti/${encodeURIComponent(p.slug)}`, priority: '0.7' });
+  }
+  for (const ev of events) {
+    const id = ev && (ev.slug || ev.id);
+    if (!id) continue;
+    urls.push({ loc: `${SITE}/eventi/${encodeURIComponent(id)}`, priority: '0.7' });
+  }
+  const body = urls.map((u) =>
+    `  <url><loc>${esc(u.loc)}</loc><priority>${u.priority}</priority></url>`
+  ).join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
+  return new Response(xml, {
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+  });
+}
+
 export default async function middleware(request) {
+  const url = new URL(request.url);
+  if (url.pathname === '/sitemap.xml') return sitemap();
+
   const ua = request.headers.get('user-agent') || '';
   if (!BOT_RE.test(ua)) return; // real user — pass through to SPA
 
-  const url = new URL(request.url);
   const pathname = url.pathname;
 
   // Pagine statiche (Cineforum, Club del Libro)

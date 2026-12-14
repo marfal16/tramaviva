@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /area-soci
+Disallow: /login
+Disallow: /registrati
+Disallow: /password-dimenticata
+Disallow: /reset-password/
+Disallow: /cancella/
+
+Sitemap: https://www.tramavivaaps.com/sitemap.xml
