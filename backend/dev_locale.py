@@ -13,7 +13,7 @@ Accessi di prova (validi solo qui):
 - socia:  socia@example.com  /  prova1234   (nessun ruolo, Partner dell'"Aperitivo di benvenuto")
 - account con un ruolo, tutti con password prova1234:
     amministratore@example.com (Amministratore), giochi@example.com (Referente La Trama è Tratta),
-    accoglienza@example.com (Accoglienza)
+    accoglienza@example.com (Accoglienza), tesoreria@example.com (Tesoreria)
 """
 import asyncio
 import os
@@ -122,6 +122,7 @@ async def carica_dati_di_esempio():
         _account(2, "amministratore@example.com", "Anna Amministratrice", ["amministratore"]),
         _account(3, "giochi@example.com", "Gino Giochi", ["referente_giochi"]),
         _account(4, "accoglienza@example.com", "Alba Accoglienza", ["accoglienza"]),
+        _account(5, "tesoreria@example.com", "Teo Tesoriere", ["tesoreria"]),
     ])
     # La socia è Partner dell'aperitivo: lo trova nella scheda «Gestione» della sua area soci
     await db.events.update_one({"id": "evt-locale-1"}, {"$set": {"partner": ["user-locale-1"]}})
@@ -137,7 +138,9 @@ async def carica_dati_di_esempio():
                       ospiti=[{"nome": "Lucia", "cognome": "Bianchi"}]),
         _prenotazione(2, "evt-locale-1", "Giulia Verdi", "giulia@example.com", confirmed=True),
         _prenotazione(3, "evt-locale-2", "Paolo Neri", "paolo@example.com", message="Porto Carcassonne!"),
-        _prenotazione(4, "evt-locale-4", "Elena Russo", "elena@example.com", confirmed=True, payment_completed=True),
+        _prenotazione(4, "evt-locale-4", "Elena Russo", "elena@example.com", confirmed=True, payment_completed=True,
+                      metodo_pagamento="contanti"),
+        _prenotazione(5, "evt-locale-4", "Luca Ferri", "luca@example.com", metodo_pagamento="bonifico"),
     ])
     await db.books.insert_many([
         Book(title="Il barone rampante", author="Italo Calvino", status="in_lettura",
@@ -151,6 +154,6 @@ if __name__ == "__main__":
     asyncio.run(carica_dati_di_esempio())  # mongomock non è legato a un ciclo di eventi: i dati restano
     print(f"\n  Backend locale su http://localhost:{PORTA}  (database finto in memoria)")
     print(f"  Admin: {ADMIN_LOCALE}   Socia: {SOCIA_EMAIL} / {SOCIA_PASSWORD}")
-    print(f"  Con ruolo (password {SOCIA_PASSWORD}): amministratore@, giochi@, accoglienza@example.com")
+    print(f"  Con ruolo (password {SOCIA_PASSWORD}): amministratore@, giochi@, accoglienza@, tesoreria@example.com")
     print(f"  Email salvate in {POSTA}\n")
     uvicorn.run(server.app, host="127.0.0.1", port=PORTA, log_level="info")

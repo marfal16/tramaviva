@@ -4243,7 +4243,8 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null }) => {
             />
           ) : tab === "event-signups" ? (
             <EventSignupsManager
-              readOnly={!can("prenotazioni.gestisci", "pagamenti.gestisci")}
+              readOnly={!can("prenotazioni.gestisci")}
+              canPay={can("pagamenti.gestisci", "prenotazioni.gestisci")}
               signups={data["event-signups"]}
               members={data.members}
               events={data.events}
@@ -4852,7 +4853,7 @@ const BulkNotifyModal = ({ signupIds, allItems, event, token, onClose }) => {
 
 // ─── Event signups — master-detail con tabella compatta ──────────────────────
 
-const SignupRow = ({ readOnly = false, row, founderEmails, isSelected, onToggleSelect, onConfirm, onPromote, onTogglePayment, onToggleCollaboratore, onDelete, onDeleteWaitlist, onNotify, isPastEvent, token, onReload }) => {
+const SignupRow = ({ readOnly = false, canPay = false, row, founderEmails, isSelected, onToggleSelect, onConfirm, onPromote, onTogglePayment, onToggleCollaboratore, onDelete, onDeleteWaitlist, onNotify, isPastEvent, token, onReload }) => {
   const [showGuests, setShowGuests] = useState(false);
   const [removingGuest, setRemovingGuest] = useState(null);
   const hasGuests = (row.ospiti || []).length > 0;
@@ -4933,9 +4934,9 @@ const SignupRow = ({ readOnly = false, row, founderEmails, isSelected, onToggleS
             : <span title="In attesa" className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-tv-orange/15 text-tv-bordeaux text-xs">⏳</span>}
         </td>
         <td className="py-3 pr-4 text-right">
-          {!readOnly && (
+          {(!readOnly || canPay) && (
           <div className="flex items-center justify-end gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 sm:transition-opacity">
-            <button onClick={() => onToggleCollaboratore(row)}
+            {!readOnly && <button onClick={() => onToggleCollaboratore(row)}
               title={row.is_collaboratore ? "Togli da collaboratori" : "Segna come collaboratore"}
               aria-pressed={!!row.is_collaboratore}
               className={`p-1.5 rounded-lg transition-colors text-xs ${
@@ -4944,14 +4945,14 @@ const SignupRow = ({ readOnly = false, row, founderEmails, isSelected, onToggleS
                   : "bg-violet-100 text-violet-700 hover:bg-violet-500 hover:text-white"
               }`}>
               🤝
-            </button>
-            {row.is_waitlist && !isPastEvent && (
+            </button>}
+            {!readOnly && row.is_waitlist && !isPastEvent && (
               <button onClick={() => onPromote && onPromote(row)} title="Promuovi dalla lista di attesa"
                 className="p-1.5 rounded-lg bg-tv-sky/20 text-tv-sky hover:bg-tv-sky hover:text-tv-cream transition-colors text-[10px] font-bold px-2">
                 Promuovi
               </button>
             )}
-            {!row.confirmed && !row.is_waitlist && !isPastEvent && (
+            {!readOnly && !row.confirmed && !row.is_waitlist && !isPastEvent && (
               <button onClick={() => onConfirm(row)} title="Conferma"
                 className="p-1.5 rounded-lg bg-tv-orange/20 text-tv-orange hover:bg-tv-orange hover:text-tv-cream transition-colors">
                 <UserCheck size={13}/>
@@ -4969,16 +4970,16 @@ const SignupRow = ({ readOnly = false, row, founderEmails, isSelected, onToggleS
                 ↩
               </button>
             )}
-            {row.email && (
+            {!readOnly && row.email && (
               <button onClick={() => onNotify(row)} title="Invia notifica email"
                 className="p-1.5 rounded-lg bg-tv-sky/20 text-tv-sky hover:bg-tv-sky hover:text-tv-cream transition-colors">
                 <Mail size={13}/>
               </button>
             )}
-            <button onClick={() => row.is_waitlist ? (onDeleteWaitlist && onDeleteWaitlist(row)) : onDelete(row.id)} title={row.is_waitlist ? "Rimuovi da lista attesa" : "Elimina"}
+            {!readOnly && <button onClick={() => row.is_waitlist ? (onDeleteWaitlist && onDeleteWaitlist(row)) : onDelete(row.id)} title={row.is_waitlist ? "Rimuovi da lista attesa" : "Elimina"}
               className="p-1.5 rounded-lg bg-tv-bordeaux/10 text-tv-bordeaux hover:bg-tv-bordeaux hover:text-tv-cream transition-colors">
               <Trash2 size={13}/>
-            </button>
+            </button>}
           </div>
           )}
         </td>
@@ -5025,7 +5026,7 @@ const SignupRow = ({ readOnly = false, row, founderEmails, isSelected, onToggleS
   );
 };
 
-const EventSignupsManager = ({ readOnly = false, signups, members, events, onConfirm, onPromote, onDelete, onDeleteWaitlist, onTogglePayment, token, onReload }) => {
+const EventSignupsManager = ({ readOnly = false, canPay = false, signups, members, events, onConfirm, onPromote, onDelete, onDeleteWaitlist, onTogglePayment, token, onReload }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
   const [reminderLoading, setReminderLoading] = useState(null);
@@ -5490,6 +5491,7 @@ const EventSignupsManager = ({ readOnly = false, signups, members, events, onCon
                           {filteredItems.map(row => (
                             <SignupRow
                               readOnly={readOnly}
+                              canPay={canPay}
                               key={row.id}
                               row={row}
                               founderEmails={founderEmails}
@@ -5582,23 +5584,23 @@ const EventSignupsManager = ({ readOnly = false, signups, members, events, onCon
                               )}
                             </div>
                             {/* Azioni */}
-                            {!readOnly && (
+                            {(!readOnly || canPay) && (
                             <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-tv-green-deep/8">
-                              <button onClick={() => toggleCollaboratore(row)} aria-pressed={!!row.is_collaboratore}
+                              {!readOnly && <button onClick={() => toggleCollaboratore(row)} aria-pressed={!!row.is_collaboratore}
                                 className={`flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold rounded-full transition-colors ${
                                   row.is_collaboratore
                                     ? "bg-violet-500 text-white hover:bg-violet-600"
                                     : "bg-violet-100 text-violet-700 hover:bg-violet-500 hover:text-white"
                                 }`}>
                                 🤝 {row.is_collaboratore ? "Collaboratore" : "Collab."}
-                              </button>
-                              {row.is_waitlist && !isPastEvent && (
+                              </button>}
+                              {!readOnly && row.is_waitlist && !isPastEvent && (
                                 <button onClick={() => onPromote && onPromote(row)}
                                   className="flex items-center gap-1 px-2.5 py-1.5 bg-tv-sky/20 text-tv-sky text-[11px] font-bold rounded-full hover:bg-tv-sky hover:text-tv-cream transition-colors">
                                   ⬆ Promuovi
                                 </button>
                               )}
-                              {!row.confirmed && !row.is_waitlist && !isPastEvent && (
+                              {!readOnly && !row.confirmed && !row.is_waitlist && !isPastEvent && (
                                 <button onClick={() => onConfirm(row)}
                                   className="flex items-center gap-1 px-2.5 py-1.5 bg-tv-orange/20 text-tv-orange text-[11px] font-bold rounded-full hover:bg-tv-orange hover:text-tv-cream transition-colors">
                                   <UserCheck size={11}/> Conferma
@@ -5616,16 +5618,16 @@ const EventSignupsManager = ({ readOnly = false, signups, members, events, onCon
                                   ↩ Annulla
                                 </button>
                               )}
-                              {row.email && (
+                              {!readOnly && row.email && (
                                 <button onClick={() => setNotifyTarget({ signup: row, event: selectedGroup.ev })}
                                   className="flex items-center gap-1 px-2.5 py-1.5 bg-tv-sky/20 text-tv-green-deep text-[11px] font-bold rounded-full hover:bg-tv-sky hover:text-tv-cream transition-colors">
                                   <Mail size={11}/> Email
                                 </button>
                               )}
-                              <button onClick={() => row.is_waitlist ? (onDeleteWaitlist && onDeleteWaitlist(row)) : onDelete(row.id)}
+                              {!readOnly && <button onClick={() => row.is_waitlist ? (onDeleteWaitlist && onDeleteWaitlist(row)) : onDelete(row.id)}
                                 className="p-1.5 rounded-full bg-tv-bordeaux/10 text-tv-bordeaux hover:bg-tv-bordeaux hover:text-tv-cream transition-colors">
                                 <Trash2 size={12}/>
-                              </button>
+                              </button>}
                             </div>
                             )}
                           </div>
