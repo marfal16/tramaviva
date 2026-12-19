@@ -147,11 +147,11 @@ def test_le_modifiche_finiscono_nel_registro(client, account, admin_headers):
     assert voci[0]["metodo"] == "POST" and voci[0]["percorso"] == "/api/admin/event-ideas"
 
 
-# ---------------------------------------------------------------- accoglienza: partecipanti di un evento
+# ---------------------------------------------------------------- Accoglienza (ruolo) e Partner (per evento)
 
 def _prenotazione(db, ev, **campi):
     doc = {"id": f"s-{ev['id']}", "event_id": ev["id"], "event_title": ev["title"], "name": "Mario Rossi",
-           "email": "mario@example.com", "confirmed": True, "is_waitlist": False, "num_persone": 2,
+           "email": "mario@example.com", "confirmed": False, "is_waitlist": False, "num_persone": 2,
            "cancel_token": "codice-segreto", "sumup_checkout_id": "chk-1", "privacy_accepted": True,
            "created_at": "2027-01-01T10:00:00"}
     doc.update(campi)
@@ -164,96 +164,170 @@ def due_serate(db, make_event):
     giochi = make_event(category="Giochi", title="Serata giochi")
     aperitivo = make_event(category="Eventi Sociali", title="Aperitivo")
     _prenotazione(db, giochi)
-    _prenotazione(db, giochi, id="attesa", name="In attesa", is_waitlist=True, confirmed=False)
+    _prenotazione(db, giochi, id="attesa", name="In attesa", is_waitlist=True)
     _prenotazione(db, aperitivo)
     return giochi, aperitivo
 
 
-def test_referente_vede_i_partecipanti_solo_degli_eventi_del_suo_club(client, account, due_serate):
+def _nomina(client, headers, ev, user_ids):
+    return client.put(f"/api/admin/events/{ev['id']}/partner", json={"user_ids": user_ids}, headers=headers)
+
+
+# --- Accoglienza: vede tutte le prenotazioni, non modifica nulla
+
+def test_accoglienza_vede_tutte_le_prenotazioni(client, account, due_serate):
     giochi, aperitivo = due_serate
-    h, _ = account("giochi@example.com", ["referente_giochi"])
-    eventi = client.get("/api/accoglienza/eventi", headers=h).json()
-    assert [(e["title"], e["accesso"]) for e in eventi] == [("Serata giochi", "referente")]
-    r = client.get(f"/api/accoglienza/eventi/{giochi['id']}/partecipanti", headers=h)
-    assert r.status_code == 200
-    assert [p["name"] for p in r.json()["partecipanti"]] == ["Mario Rossi"]
-    assert [p["name"] for p in r.json()["lista_attesa"]] == ["In attesa"]
-    assert r.json()["persone_confermate"] == 2
-    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 403
-    # niente elenco globale delle prenotazioni
+    h, _ = account("acc@example.com", ["accoglienza"])
+    elenco = client.get("/api/admin/event-signups", headers=h)
+    assert elenco.status_code == 200 and len(elenco.json()) == 3
+    assert all("cancel_token" not in d and "sumup_checkout_id" not in d for d in elenco.json())
+    assert client.get(f"/api/admin/events/{giochi['id']}/waitlist", headers=h).status_code == 200
+    eventi = client.get("/api/eventi-gestiti", headers=h).json()
+    assert len(eventi) == 2
+    assert all(e["accesso"] == "staff" and not e["puo_gestire_prenotazioni"] for e in eventi)
+    r = client.get(f"/api/eventi-gestiti/{aperitivo['id']}", headers=h).json()
+    assert [p["name"] for p in r["partecipanti"]] == ["Mario Rossi"]
+    assert not {"cancel_token", "sumup_checkout_id", "privacy_accepted"} & set(r["partecipanti"][0])
+
+
+def test_accoglienza_non_modifica_nulla(client, db, account, due_serate):
+    giochi, _ = due_serate
+    h, user_id = account("acc@example.com", ["accoglienza"])
+    sid = f"s-{giochi['id']}"
+    assert client.post(f"/api/admin/event-signups/{sid}/confirm", headers=h).status_code == 403
+    assert client.patch(f"/api/admin/event-signups/{sid}/payment-status", json={"payment_completed": True},
+                        headers=h).status_code == 403
+    assert client.delete(f"/api/admin/event-signups/{sid}", headers=h).status_code == 403
+    assert client.post(f"/api/admin/events/{giochi['id']}/send-reminder", headers=h).status_code == 403
+    assert client.put(f"/api/admin/events/{giochi['id']}", json={"title": "x"}, headers=h).status_code == 403
+    assert _nomina(client, h, giochi, [user_id]).status_code == 403
+    assert run(db.event_signups.count_documents({"confirmed": True})) == 0
+
+
+# --- Partner nominato: organizzatore di un solo evento
+
+def test_partner_organizza_solo_il_suo_evento(client, db, account, admin_headers, due_serate):
+    giochi, aperitivo = due_serate
+    h, user_id = account("amica@example.com")  # socia senza ruoli
+    sid = f"s-{aperitivo['id']}"
+    assert client.post(f"/api/admin/event-signups/{sid}/confirm", headers=h).status_code == 403
+    assert _nomina(client, admin_headers, aperitivo, [user_id]).json()[0]["email"] == "amica@example.com"
+
+    eventi = client.get("/api/eventi-gestiti", headers=h).json()
+    assert [(e["title"], e["accesso"]) for e in eventi] == [("Aperitivo", "partner")]
+    assert eventi[0]["puo_modificare_evento"] and eventi[0]["puo_gestire_prenotazioni"]
+    assert not eventi[0]["puo_nominare_partner"]
+    # sul suo evento fa ciò che fa l'organizzatore
+    assert client.put(f"/api/admin/events/{aperitivo['id']}", json={"title": "Aperitivo d'inverno"},
+                      headers=h).status_code == 200
+    assert client.post(f"/api/admin/event-signups/{sid}/confirm", headers=h).status_code == 200
+    assert client.post(f"/api/admin/events/{aperitivo['id']}/send-reminder", headers=h).status_code == 200
+    assert client.get(f"/api/eventi-gestiti/{aperitivo['id']}", headers=h).json()["persone_confermate"] == 2
+    assert client.delete(f"/api/admin/event-signups/{sid}", headers=h).status_code == 200
+    # sull'altro evento no
+    assert client.post(f"/api/admin/event-signups/s-{giochi['id']}/confirm", headers=h).status_code == 403
+    assert client.put(f"/api/admin/events/{giochi['id']}", json={"title": "x"}, headers=h).status_code == 403
+    assert client.get(f"/api/eventi-gestiti/{giochi['id']}", headers=h).status_code == 403
+    # non nomina altri Partner, non cancella l'evento, non entra nel resto dell'admin
+    assert _nomina(client, h, aperitivo, [user_id]).status_code == 403
+    assert client.delete(f"/api/admin/events/{aperitivo['id']}", headers=h).status_code == 403
+    assert client.get("/api/admin/events", headers=h).status_code == 403
     assert client.get("/api/admin/event-signups", headers=h).status_code == 403
 
 
-def test_accoglienza_non_riceve_dati_che_permettono_di_agire(client, account, due_serate):
-    giochi, _ = due_serate
-    h, _ = account("giochi@example.com", ["referente_giochi"])
-    r = client.get(f"/api/accoglienza/eventi/{giochi['id']}/partecipanti", headers=h).json()
-    for p in r["partecipanti"] + r["lista_attesa"]:
-        assert not {"cancel_token", "sumup_checkout_id", "privacy_accepted"} & set(p)
-    assert "co_organizzatori" not in r["evento"]
+def test_partner_tolto_perde_subito_l_accesso(client, account, admin_headers, due_serate):
+    _, aperitivo = due_serate
+    h, user_id = account("amica@example.com")
+    _nomina(client, admin_headers, aperitivo, [user_id])
+    assert client.get(f"/api/eventi-gestiti/{aperitivo['id']}", headers=h).status_code == 200
+    _nomina(client, admin_headers, aperitivo, [])
+    assert client.get(f"/api/eventi-gestiti/{aperitivo['id']}", headers=h).status_code == 403
+    assert client.get("/api/eventi-gestiti", headers=h).json() == []
 
 
-def test_co_organizzatore_senza_ruoli_vede_solo_il_suo_evento(client, account, admin_headers, due_serate):
+def test_partner_scrive_solo_ai_partecipanti(client, account, admin_headers, due_serate):
+    _, aperitivo = due_serate
+    h, user_id = account("amica@example.com")
+    _nomina(client, admin_headers, aperitivo, [user_id])
+    msg = {"name": "X", "subject": "Ciao", "body_text": "Testo", "notification_type": "info"}
+    url = f"/api/admin/events/{aperitivo['id']}/notify-participant"
+    assert client.post(url, json={**msg, "email": "mario@example.com"}, headers=h).status_code == 200
+    assert client.post(url, json={**msg, "email": "estraneo@example.com"}, headers=h).status_code == 400
+
+
+def test_avviso_a_tutti_solo_alle_prenotazioni_dell_evento(client, emails, account, admin_headers, due_serate):
     giochi, aperitivo = due_serate
-    h, user_id = account("amica@example.com")  # socia senza ruoli
-    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 403
-    r = client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": [user_id]},
-                   headers=admin_headers)
-    assert r.status_code == 200 and r.json()[0]["email"] == "amica@example.com"
-    eventi = client.get("/api/accoglienza/eventi", headers=h).json()
-    assert [(e["title"], e["accesso"]) for e in eventi] == [("Aperitivo", "co-organizzatore")]
-    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 200
-    assert client.get(f"/api/accoglienza/eventi/{giochi['id']}/partecipanti", headers=h).status_code == 403
-    # resta senza accesso al resto dell'area admin
-    assert client.get("/api/admin/events", headers=h).status_code == 403
-    # tolto dai co-organizzatori, non vede più nulla
-    client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": []}, headers=admin_headers)
-    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 403
+    h, user_id = account("amica@example.com")
+    _nomina(client, admin_headers, aperitivo, [user_id])
+    r = client.post(f"/api/admin/events/{aperitivo['id']}/notify-all", headers=h, json={
+        "signup_ids": [f"s-{aperitivo['id']}", f"s-{giochi['id']}"],  # la seconda è di un altro evento
+        "subject": "Ciao", "body_text": "Testo", "notification_type": "info"})
+    assert r.json()["sent"] == 1
 
 
-def test_referente_nomina_co_organizzatori_solo_per_il_suo_club(client, account, due_serate):
+def test_partner_conferma_in_blocco_solo_le_sue_prenotazioni(client, account, admin_headers, due_serate):
+    giochi, aperitivo = due_serate
+    h, user_id = account("amica@example.com")
+    _nomina(client, admin_headers, aperitivo, [user_id])
+    url = "/api/admin/event-signups/bulk-confirm"
+    assert client.post(url, json={"signup_ids": [f"s-{giochi['id']}"]}, headers=h).status_code == 403
+    assert client.post(url, json={"signup_ids": [f"s-{aperitivo['id']}"]}, headers=h).status_code == 200
+
+
+# --- Referenti: Partner degli eventi del loro club
+
+def test_referente_e_partner_degli_eventi_del_suo_club(client, account, due_serate):
+    giochi, aperitivo = due_serate
+    h, _ = account("giochi@example.com", ["referente_giochi"])
+    eventi = client.get("/api/eventi-gestiti", headers=h).json()
+    assert [(e["title"], e["accesso"]) for e in eventi] == [("Serata giochi", "referente")]
+    assert eventi[0]["puo_nominare_partner"]
+    assert client.post(f"/api/admin/event-signups/s-{giochi['id']}/confirm", headers=h).status_code == 200
+    assert client.put(f"/api/admin/events/{giochi['id']}", json={"time": "21:00"}, headers=h).status_code == 200
+    assert client.post(f"/api/admin/event-signups/s-{aperitivo['id']}/confirm", headers=h).status_code == 403
+    assert client.get("/api/admin/event-signups", headers=h).status_code == 403
+
+
+def test_referente_nomina_partner_solo_per_il_suo_club(client, account, due_serate):
     giochi, aperitivo = due_serate
     h, _ = account("giochi@example.com", ["referente_giochi"])
     _, amica = account("amica@example.com")
-    url = "/api/admin/events/{}/co-organizzatori"
-    assert client.put(url.format(giochi["id"]), json={"user_ids": [amica]}, headers=h).status_code == 200
-    assert client.put(url.format(aperitivo["id"]), json={"user_ids": [amica]}, headers=h).status_code == 403
-    assert [p["id"] for p in client.get(url.format(giochi["id"]), headers=h).json()] == [amica]
+    assert _nomina(client, h, giochi, [amica]).status_code == 200
+    assert _nomina(client, h, aperitivo, [amica]).status_code == 403
+    assert [p["id"] for p in client.get(f"/api/admin/events/{giochi['id']}/partner", headers=h).json()] == [amica]
 
 
-def test_co_organizzatori_inesistenti_rifiutati(client, admin_headers, due_serate):
+# --- dati
+
+def test_partner_inesistenti_rifiutati(client, admin_headers, due_serate):
     giochi, _ = due_serate
-    r = client.put(f"/api/admin/events/{giochi['id']}/co-organizzatori", json={"user_ids": ["nessuno"]},
-                   headers=admin_headers)
-    assert r.status_code == 400
+    assert _nomina(client, admin_headers, giochi, ["nessuno"]).status_code == 400
 
 
-def test_chi_gestisce_le_prenotazioni_vede_tutti_gli_eventi(client, account, due_serate):
+def test_organizzatore_vede_tutti_gli_eventi(client, account, due_serate):
     h, _ = account("org3@example.com", ["organizzatore_eventi"])
-    eventi = client.get("/api/accoglienza/eventi", headers=h).json()
-    assert {e["accesso"] for e in eventi} == {"staff"} and len(eventi) == 2
+    eventi = client.get("/api/eventi-gestiti", headers=h).json()
+    assert len(eventi) == 2 and all(e["accesso"] == "staff" and e["puo_gestire_prenotazioni"] for e in eventi)
 
 
-def test_accoglienza_senza_accesso_restituisce_elenco_vuoto(client, account, due_serate):
+def test_senza_accesso_elenco_vuoto(client, account, due_serate):
     h, _ = account("nessuno@example.com")
-    assert client.get("/api/accoglienza/eventi", headers=h).json() == []
-    assert client.get("/api/accoglienza/eventi").status_code == 401
+    assert client.get("/api/eventi-gestiti", headers=h).json() == []
+    assert client.get("/api/eventi-gestiti").status_code == 401
 
 
-def test_co_organizzatori_non_compaiono_nelle_pagine_pubbliche(client, db, admin_headers, account, due_serate):
+def test_partner_non_compaiono_nelle_pagine_pubbliche(client, admin_headers, account, due_serate):
     _, aperitivo = due_serate
     _, amica = account("amica@example.com")
-    client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": [amica]},
-               headers=admin_headers)
-    assert all("co_organizzatori" not in e for e in client.get("/api/events").json())
-    assert "co_organizzatori" not in client.get(f"/api/events/{aperitivo['slug']}").json()
+    _nomina(client, admin_headers, aperitivo, [amica])
+    assert all("partner" not in e for e in client.get("/api/events").json())
+    assert "partner" not in client.get(f"/api/events/{aperitivo['slug']}").json()
 
 
-def test_modificare_l_evento_non_toglie_i_co_organizzatori(client, db, admin_headers, account, due_serate):
+def test_modificare_l_evento_non_toglie_i_partner(client, db, admin_headers, account, due_serate):
     _, aperitivo = due_serate
     _, amica = account("amica@example.com")
-    client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": [amica]},
-               headers=admin_headers)
+    _nomina(client, admin_headers, aperitivo, [amica])
     r = client.put(f"/api/admin/events/{aperitivo['id']}", json={"title": "Aperitivo nuovo"}, headers=admin_headers)
     assert r.status_code == 200, r.text
-    assert run(db.events.find_one({"id": aperitivo["id"]}))["co_organizzatori"] == [amica]
+    assert run(db.events.find_one({"id": aperitivo["id"]}))["partner"] == [amica]

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, EmailStr
 from typing import Optional
 from datetime import datetime, timezone, timedelta
 from core import PrivacyFields, _client_ip, db, logger
-from permessi import PERMESSI, permessi_di, ruoli_validi
+from permessi import PERMESSI, permessi_di, permessi_sull_evento, ruoli_validi
 
 
 # Nessun valore di riserva: senza ADMIN_TOKEN l'area admin resta chiusa invece di aprirsi con una password nota.
@@ -188,10 +188,58 @@ def richiede(*permessi: str):
 richiede_staff = richiede()
 
 
-async def utente_area_riservata(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
-    """Come `richiede`, ma basta un account valido anche senza ruoli: i permessi si controllano evento per evento
-    (es. i co-organizzatori di un evento, che possono essere soci senza ruoli)."""
+async def richiede_accesso(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
+    """Basta un account valido, anche senza ruoli: i permessi si controllano dopo, evento per evento
+    (es. i Partner di un evento, che possono essere soci senza ruoli)."""
     return await _attore_staff(request, authorization)
+
+
+_EVENTO_PER_PERMESSI = {"_id": 0, "id": 1, "category": 1, "partner": 1}
+
+
+async def evento_per_permessi(event_id: Optional[str]) -> Optional[dict]:
+    if not event_id:
+        return None
+    return await db.events.find_one({"id": event_id}, _EVENTO_PER_PERMESSI)
+
+
+async def evento_della_prenotazione(signup_id: Optional[str]) -> Optional[dict]:
+    s = await db.event_signups.find_one({"id": signup_id}, {"_id": 0, "event_id": 1}) if signup_id else None
+    return await evento_per_permessi((s or {}).get("event_id"))
+
+
+async def puo_su_evento(attore: dict, evento: Optional[dict], permessi) -> bool:
+    """True se chi chiede ha uno dei permessi su tutti gli eventi, o su questo evento (da referente o Partner)."""
+    if attore["permessi"] & set(permessi):
+        return True
+    return bool(evento) and bool(permessi_sull_evento(attore, evento) & set(permessi))
+
+
+def richiede_su_evento(*permessi: str, origine: str = "evento"):
+    """Come `richiede`, ma vale anche chi ha quei permessi solo sull'evento della richiesta (referenti e Partner).
+
+    origine="evento": l'evento è il parametro {event_id} dell'indirizzo;
+    origine="prenotazione": è l'evento della prenotazione {signup_id}.
+    """
+    for p in permessi:
+        if p not in PERMESSI:
+            raise ValueError(f"Permesso sconosciuto: {p}")
+    if origine not in ("evento", "prenotazione"):
+        raise ValueError(origine)
+
+    async def _dipendenza(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
+        attore = await _attore_staff(request, authorization)
+        if attore["permessi"] & set(permessi):
+            return attore
+        if origine == "evento":
+            evento = await evento_per_permessi(request.path_params.get("event_id"))
+        else:
+            evento = await evento_della_prenotazione(request.path_params.get("signup_id"))
+        if not await puo_su_evento(attore, evento, permessi):
+            raise HTTPException(status_code=403, detail="Non hai il permesso per questa operazione.")
+        return attore
+
+    return _dipendenza
 
 
 def verifica_permesso(attore: dict, permesso: str) -> None:

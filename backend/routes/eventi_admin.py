@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 from core import _upload_to_cloudinary, db, make_slug
-from auth import richiede, richiede_staff
+from auth import richiede, richiede_staff, richiede_su_evento
 from schemas import Event, EventCreate, EventUpdate, ImageUpload
 
 router = APIRouter(prefix="/api")
@@ -15,7 +15,7 @@ async def admin_get_events():
     docs = await db.events.find({"is_draft": {"$ne": True}}, {"_id": 0, "image_data": 0}).sort("date", 1).to_list(1000)
     return docs
 
-@router.post("/admin/events/{event_id}/image", dependencies=[Depends(richiede("eventi.gestisci"))])
+@router.post("/admin/events/{event_id}/image", dependencies=[Depends(richiede_su_evento("eventi.gestisci"))])
 async def admin_upload_event_image(event_id: str, payload: ImageUpload):
     source = payload.source_url or payload.image_data
     if not source:
@@ -30,7 +30,7 @@ async def admin_upload_event_image(event_id: str, payload: ImageUpload):
         raise HTTPException(status_code=404, detail="Evento non trovato")
     return {"ok": True, "image_url": image_url}
 
-@router.delete("/admin/events/{event_id}/image", dependencies=[Depends(richiede("eventi.gestisci"))])
+@router.delete("/admin/events/{event_id}/image", dependencies=[Depends(richiede_su_evento("eventi.gestisci"))])
 async def admin_delete_event_image(event_id: str):
     res = await db.events.update_one(
         {"id": event_id},
@@ -50,7 +50,7 @@ async def admin_create_event(payload: EventCreate):
     await db.events.insert_one(dict(data))
     return Event(**data)
 
-@router.put("/admin/events/{event_id}", response_model=Event, dependencies=[Depends(richiede("eventi.gestisci"))])
+@router.put("/admin/events/{event_id}", response_model=Event, dependencies=[Depends(richiede_su_evento("eventi.gestisci"))])
 async def admin_update_event(event_id: str, payload: EventUpdate):
     update = {k: v for k, v in payload.model_dump().items() if v is not None}
     if not update:

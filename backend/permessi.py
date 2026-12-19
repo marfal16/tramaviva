@@ -49,18 +49,23 @@ RUOLI = {
     },
     "referente_libro": {
         "nome": "Referente Club del Libro",
-        "descrizione": "Gestisce il Club del Libro; accoglienza agli eventi del club.",
+        "descrizione": "Gestisce il Club del Libro ed è Partner degli eventi del club.",
         "permessi": {"club.libro"},
     },
     "referente_cinema": {
         "nome": "Referente Cineforum",
-        "descrizione": "Gestisce il Cineforum; accoglienza alle serate di cineforum.",
+        "descrizione": "Gestisce il Cineforum ed è Partner delle serate di cineforum.",
         "permessi": {"club.cinema"},
     },
     "referente_giochi": {
         "nome": "Referente La Trama è Tratta",
-        "descrizione": "Gestisce il catalogo dei giochi; accoglienza alle serate giochi.",
+        "descrizione": "Gestisce il catalogo dei giochi ed è Partner delle serate giochi.",
         "permessi": {"club.giochi"},
+    },
+    "accoglienza": {
+        "nome": "Accoglienza",
+        "descrizione": "Vede le prenotazioni di tutti gli eventi e la lista d'attesa, senza modificare nulla.",
+        "permessi": {"prenotazioni.leggi"},
     },
     "comunicazione": {
         "nome": "Comunicazione",
@@ -87,22 +92,25 @@ PERMESSO_PER_COLLEZIONE = {
     "missions": "contenuti.gestisci",
 }
 
-# ---- Accoglienza: vedere i partecipanti di UN evento, senza modificare nulla ----
-# Non è un ruolo: vale evento per evento.
-# - I referenti di un club ce l'hanno da sé sugli eventi della categoria del loro club.
-# - Chi gestisce un evento può nominare dei co-organizzatori (anche soci senza ruoli): l'evento salva i loro id
-#   nel campo `co_organizzatori` e loro vedono i partecipanti di quell'evento.
-# - Chi ha uno di PERMESSI_PARTECIPANTI_TUTTI vede i partecipanti di tutti gli eventi.
+# ---- Partner: organizzatore di UN evento ----
+# Non è un ruolo: vale evento per evento e dà, solo su quell'evento, i permessi dell'organizzatore
+# (PERMESSI_PARTNER: modificare l'evento, gestire prenotazioni, lista d'attesa, promemoria e avvisi).
+# - I referenti di un club sono Partner da sé degli eventi della categoria del loro club.
+# - Chi gestisce gli eventi (e i referenti, per gli eventi del loro club) nomina i Partner di un evento,
+#   anche soci senza ruoli: l'evento salva i loro id nel campo `partner`.
+# - Un Partner non può nominare altri Partner né cancellare l'evento.
 CATEGORIA_DEL_CLUB = {
     "club.libro": "Club del Libro",
     "club.cinema": "Cineforum",
     "club.giochi": "Giochi",
 }
-PERMESSI_PARTECIPANTI_TUTTI = {"prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"}
-# chi può nominare i co-organizzatori di qualsiasi evento (i referenti possono farlo per gli eventi del loro club)
-PERMESSI_NOMINA_COORGANIZZATORI = {"eventi.gestisci", "prenotazioni.gestisci"}
+PERMESSI_PARTNER = {"eventi.gestisci", "prenotazioni.gestisci"}
+# chi vede i partecipanti (su tutti gli eventi, o su un evento se li ha solo lì)
+PERMESSI_VEDERE_PARTECIPANTI = {"prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"}
+# chi può nominare i Partner di qualsiasi evento (i referenti possono farlo per gli eventi del loro club)
+PERMESSI_NOMINA_PARTNER = {"eventi.gestisci", "prenotazioni.gestisci"}
 
-assert set(CATEGORIA_DEL_CLUB) <= set(PERMESSI)
+assert set(CATEGORIA_DEL_CLUB) <= set(PERMESSI) and PERMESSI_PARTNER <= set(PERMESSI)
 
 for _r in RUOLI.values():
     assert _r["permessi"] <= set(PERMESSI), _r
@@ -126,15 +134,26 @@ def categorie_dei_club(permessi_attore) -> set:
     return {cat for perm, cat in CATEGORIA_DEL_CLUB.items() if perm in permessi_attore}
 
 
-def puo_vedere_partecipanti(attore: dict, evento: dict) -> bool:
+def accesso_evento(attore: dict, evento: dict) -> str:
+    """Perché qualcuno ha accesso a un evento: "staff" (permessi su tutti gli eventi), "referente", "partner" o ""."""
     perms = attore.get("permessi", set())
-    if perms & PERMESSI_PARTECIPANTI_TUTTI:
-        return True
+    if perms & (PERMESSI_VEDERE_PARTECIPANTI | PERMESSI_PARTNER):
+        return "staff"
     if evento.get("category") in categorie_dei_club(perms):
-        return True
-    return bool(attore.get("id")) and attore["id"] in (evento.get("co_organizzatori") or [])
+        return "referente"
+    if attore.get("id") and attore["id"] in (evento.get("partner") or []):
+        return "partner"
+    return ""
 
 
-def puo_nominare_coorganizzatori(attore: dict, evento: dict) -> bool:
+def permessi_sull_evento(attore: dict, evento: dict) -> set:
+    """I permessi di qualcuno su un evento: i suoi, più quelli da Partner se è referente o Partner dell'evento."""
+    perms = set(attore.get("permessi", set()))
+    if accesso_evento(attore, evento) in ("referente", "partner"):
+        perms |= PERMESSI_PARTNER
+    return perms
+
+
+def puo_nominare_partner(attore: dict, evento: dict) -> bool:
     perms = attore.get("permessi", set())
-    return bool(perms & PERMESSI_NOMINA_COORGANIZZATORI) or evento.get("category") in categorie_dei_club(perms)
+    return bool(perms & PERMESSI_NOMINA_PARTNER) or evento.get("category") in categorie_dei_club(perms)

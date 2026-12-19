@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional
 from datetime import datetime, timezone
 from core import _clean_http_url, _upload_to_cloudinary, db, make_slug
-from auth import richiede
+from auth import richiede, richiede_su_evento
 
 router = APIRouter(prefix="/api")
 
@@ -205,7 +205,7 @@ class GalleryListIn(BaseModel):
     def _check_photos(cls, v):
         return [u for u in (_clean_http_url(x) for x in v) if u]
 
-@router.post("/admin/events/{event_id}/gallery", dependencies=[Depends(richiede("contenuti.gestisci", "eventi.gestisci"))])
+@router.post("/admin/events/{event_id}/gallery", dependencies=[Depends(richiede_su_evento("contenuti.gestisci", "eventi.gestisci"))])
 async def admin_add_event_photo(event_id: str, payload: GalleryPhotoIn):
     ev = await db.events.find_one({"id": event_id}, {"_id": 0, "gallery": 1})
     if ev is None:
@@ -221,7 +221,7 @@ async def admin_add_event_photo(event_id: str, payload: GalleryPhotoIn):
     doc = await db.events.find_one({"id": event_id}, {"_id": 0, "gallery": 1})
     return {"gallery": (doc or {}).get("gallery") or []}
 
-@router.put("/admin/events/{event_id}/gallery", dependencies=[Depends(richiede("contenuti.gestisci", "eventi.gestisci"))])
+@router.put("/admin/events/{event_id}/gallery", dependencies=[Depends(richiede_su_evento("contenuti.gestisci", "eventi.gestisci"))])
 async def admin_set_event_gallery(event_id: str, body: GalleryListIn):
     """Sostituisce l'elenco delle foto (serve per toglierne una)."""
     res = await db.events.update_one({"id": event_id}, {"$set": {"gallery": body.photos}})

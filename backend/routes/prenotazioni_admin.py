@@ -1,10 +1,11 @@
 """Prenotazioni agli eventi lato admin: conferme, lista d'attesa, pagamenti, promemoria e avvisi."""
+import re
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import List
 from email_service import EmailService
 from routes.registro_soci import _get_member_emails
-from auth import richiede
+from auth import evento_della_prenotazione, puo_su_evento, richiede, richiede_accesso, richiede_su_evento
 from core import db, logger
 from routes.giochi import _serata_url
 from schemas import BulkConfirmPayload, PaymentStatusUpdate
@@ -38,7 +39,7 @@ async def admin_event_signups(attore: dict = Depends(richiede("prenotazioni.legg
         d["contributo"] = event.get("contributo", 0)
     return _per_chi_legge(docs, attore)
 
-@router.post("/admin/event-signups/{signup_id}/confirm", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
+@router.post("/admin/event-signups/{signup_id}/confirm", dependencies=[Depends(richiede_su_evento("prenotazioni.gestisci", origine="prenotazione"))])
 async def confirm_event_signup(signup_id: str):
     signup = await db.event_signups.find_one({"id": signup_id}, {"_id": 0})
     if not signup:
@@ -104,7 +105,7 @@ async def confirm_event_signup(signup_id: str):
 
     return {"ok": True, "spots_remaining": event["spots"] - 1}
 
-@router.patch("/admin/event-signups/{signup_id}/remove-guest", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
+@router.patch("/admin/event-signups/{signup_id}/remove-guest", dependencies=[Depends(richiede_su_evento("prenotazioni.gestisci", origine="prenotazione"))])
 async def remove_event_signup_guest(signup_id: str, body: dict):
     """Rimuove un accompagnatore dalla prenotazione per indice (0-based nell'array ospiti)."""
     guest_index = body.get("guest_index")
@@ -125,7 +126,7 @@ async def remove_event_signup_guest(signup_id: str, body: dict):
     doc = await db.event_signups.find_one({"id": signup_id}, {"_id": 0})
     return doc
 
-@router.post("/admin/events/{event_id}/send-reminder", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
+@router.post("/admin/events/{event_id}/send-reminder", dependencies=[Depends(richiede_su_evento("prenotazioni.gestisci"))])
 async def send_event_reminder(event_id: str):
     import asyncio as _asyncio
     event = await db.events.find_one({"id": event_id}, {"_id": 0, "image_data": 0})
@@ -168,13 +169,20 @@ class NotifyParticipantPayload(BaseModel):
     body_text: str
     notification_type: str
 
-@router.post("/admin/events/{event_id}/notify-participant", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
-async def notify_event_participant(event_id: str, payload: NotifyParticipantPayload):
+@router.post("/admin/events/{event_id}/notify-participant")
+async def notify_event_participant(event_id: str, payload: NotifyParticipantPayload,
+                                   attore: dict = Depends(richiede_su_evento("prenotazioni.gestisci"))):
     event = await db.events.find_one({"id": event_id}, {"_id": 0, "image_data": 0})
     if not event:
         raise HTTPException(status_code=404, detail="Evento non trovato")
     if not payload.email:
         raise HTTPException(status_code=400, detail="Email destinatario mancante")
+    if "prenotazioni.gestisci" not in attore["permessi"]:
+        # referenti e Partner scrivono solo a chi è prenotato a questo evento (o è suo accompagnatore)
+        email_rx = re.compile(f"^{re.escape(payload.email.strip())}$", re.IGNORECASE)
+        if not await db.event_signups.find_one(
+                {"event_id": event_id, "$or": [{"email": email_rx}, {"ospiti.email": email_rx}]}, {"_id": 0, "id": 1}):
+            raise HTTPException(status_code=400, detail="Puoi scrivere solo a chi partecipa a questo evento.")
     email_svc = EmailService()
     await email_svc.send_participant_notification(
         email=payload.email,
@@ -192,7 +200,7 @@ class BulkNotifyPayload(BaseModel):
     body_text: str
     notification_type: str
 
-@router.post("/admin/events/{event_id}/notify-all", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
+@router.post("/admin/events/{event_id}/notify-all", dependencies=[Depends(richiede_su_evento("prenotazioni.gestisci"))])
 async def bulk_notify_participants(event_id: str, payload: BulkNotifyPayload):
     import asyncio as _asyncio
     event = await db.events.find_one({"id": event_id}, {"_id": 0, "image_data": 0})
@@ -200,8 +208,9 @@ async def bulk_notify_participants(event_id: str, payload: BulkNotifyPayload):
         raise HTTPException(status_code=404, detail="Evento non trovato")
 
     # Recupera tutti i signup in una sola query
+    # solo prenotazioni di questo evento (gli id arrivano dal browser)
     all_signups = await db.event_signups.find(
-        {"id": {"$in": payload.signup_ids}}, {"_id": 0}
+        {"id": {"$in": payload.signup_ids}, "event_id": event_id}, {"_id": 0}
     ).to_list(len(payload.signup_ids))
 
     # Raccoglie tutti i destinatari (registranti + ospiti con email)
@@ -236,8 +245,12 @@ async def bulk_notify_participants(event_id: str, payload: BulkNotifyPayload):
     sent = sum(results)
     return {"ok": True, "sent": sent, "errors": len(results) - sent}
 
-@router.post("/admin/event-signups/bulk-confirm", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
-async def bulk_confirm_signups(payload: BulkConfirmPayload):
+@router.post("/admin/event-signups/bulk-confirm")
+async def bulk_confirm_signups(payload: BulkConfirmPayload, attore: dict = Depends(richiede_accesso)):
+    # referenti e Partner possono confermare solo le prenotazioni dei loro eventi
+    for signup_id in payload.signup_ids:
+        if not await puo_su_evento(attore, await evento_della_prenotazione(signup_id), {"prenotazioni.gestisci"}):
+            raise HTTPException(status_code=403, detail="Non hai il permesso per questa operazione.")
     confirmed_count = 0
     for signup_id in payload.signup_ids:
         signup = await db.event_signups.find_one({"id": signup_id}, {"_id": 0})
@@ -290,7 +303,7 @@ async def bulk_confirm_signups(payload: BulkConfirmPayload):
         confirmed_count += 1
     return {"ok": True, "confirmed": confirmed_count}
 
-@router.patch("/admin/event-signups/{signup_id}/payment-status", dependencies=[Depends(richiede("pagamenti.gestisci", "prenotazioni.gestisci"))])
+@router.patch("/admin/event-signups/{signup_id}/payment-status", dependencies=[Depends(richiede_su_evento("pagamenti.gestisci", "prenotazioni.gestisci", origine="prenotazione"))])
 async def admin_update_event_signup_payment(signup_id: str, payload: PaymentStatusUpdate):
     res = await db.event_signups.update_one(
         {"id": signup_id},
@@ -303,7 +316,7 @@ async def admin_update_event_signup_payment(signup_id: str, payload: PaymentStat
 class CollaboratoreUpdate(BaseModel):
     is_collaboratore: bool
 
-@router.patch("/admin/event-signups/{signup_id}/collaboratore", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
+@router.patch("/admin/event-signups/{signup_id}/collaboratore", dependencies=[Depends(richiede_su_evento("prenotazioni.gestisci", origine="prenotazione"))])
 async def admin_update_event_signup_collaboratore(signup_id: str, payload: CollaboratoreUpdate):
     """Segna (o toglie) un partecipante come collaboratore dell'evento: in Gestione richieste compare in cima alla lista."""
     res = await db.event_signups.update_one(
@@ -325,14 +338,14 @@ async def admin_remove_event_signup_donation(signup_id: str):
     return {"ok": True}
 
 @router.get("/admin/events/{event_id}/waitlist")
-async def admin_get_waitlist(event_id: str, attore: dict = Depends(richiede("prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"))):
+async def admin_get_waitlist(event_id: str, attore: dict = Depends(richiede_su_evento("prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"))):
     docs = await db.event_signups.find(
         {"event_id": event_id, "is_waitlist": True},
         {"_id": 0}
     ).sort("created_at", 1).to_list(200)
     return _per_chi_legge(docs, attore)
 
-@router.post("/admin/event-signups/{signup_id}/promote-from-waitlist", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
+@router.post("/admin/event-signups/{signup_id}/promote-from-waitlist", dependencies=[Depends(richiede_su_evento("prenotazioni.gestisci", origine="prenotazione"))])
 async def promote_from_waitlist(signup_id: str):
     signup = await db.event_signups.find_one({"id": signup_id}, {"_id": 0})
     if not signup:
@@ -365,7 +378,7 @@ async def promote_from_waitlist(signup_id: str):
 
 # ATTENZIONE: questa rotta non viene mai raggiunta. DELETE /admin/event-signups/{id} è preso prima dalla
 # rotta generica /admin/{collection}/{doc_id} (più in alto), che restituisce i posti e manda l'email di cancellazione.
-@router.delete("/admin/event-signups/{signup_id}", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
+@router.delete("/admin/event-signups/{signup_id}", dependencies=[Depends(richiede_su_evento("prenotazioni.gestisci", origine="prenotazione"))])
 async def admin_delete_event_signup(signup_id: str):
     signup = await db.event_signups.find_one({"id": signup_id}, {"_id": 0})
     if not signup:
