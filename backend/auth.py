@@ -188,6 +188,12 @@ def richiede(*permessi: str):
 richiede_staff = richiede()
 
 
+async def utente_area_riservata(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
+    """Come `richiede`, ma basta un account valido anche senza ruoli: i permessi si controllano evento per evento
+    (es. i co-organizzatori di un evento, che possono essere soci senza ruoli)."""
+    return await _attore_staff(request, authorization)
+
+
 def verifica_permesso(attore: dict, permesso: str) -> None:
     """Per i controlli che dipendono dai dati della richiesta (es. la cancellazione generica)."""
     if permesso not in attore.get("permessi", set()):

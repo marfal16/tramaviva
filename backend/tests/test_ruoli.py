@@ -147,49 +147,113 @@ def test_le_modifiche_finiscono_nel_registro(client, account, admin_headers):
     assert voci[0]["metodo"] == "POST" and voci[0]["percorso"] == "/api/admin/event-ideas"
 
 
-# ---------------------------------------------------------------- sola lettura dei partecipanti
+# ---------------------------------------------------------------- accoglienza: partecipanti di un evento
 
 def _prenotazione(db, ev, **campi):
-    doc = {"id": "s1", "event_id": ev["id"], "event_title": ev["title"], "name": "Mario Rossi",
-           "email": "mario@example.com", "confirmed": True, "is_waitlist": False,
-           "cancel_token": "codice-segreto", "sumup_checkout_id": "chk-1", "created_at": "2027-01-01T10:00:00"}
+    doc = {"id": f"s-{ev['id']}", "event_id": ev["id"], "event_title": ev["title"], "name": "Mario Rossi",
+           "email": "mario@example.com", "confirmed": True, "is_waitlist": False, "num_persone": 2,
+           "cancel_token": "codice-segreto", "sumup_checkout_id": "chk-1", "privacy_accepted": True,
+           "created_at": "2027-01-01T10:00:00"}
     doc.update(campi)
     run(db.event_signups.insert_one(dict(doc)))
     return doc
 
 
-@pytest.mark.parametrize("ruolo", ["accoglienza", "referente_giochi"])
-def test_sola_lettura_vede_i_partecipanti(client, db, account, make_event, ruolo):
-    ev = make_event()
-    _prenotazione(db, ev)
-    _prenotazione(db, ev, id="s2", name="In attesa", is_waitlist=True, confirmed=False, cancel_token="altro")
-    h, _ = account(f"{ruolo}@example.com", [ruolo])
-    elenco = client.get("/api/admin/event-signups", headers=h)
-    assert elenco.status_code == 200
-    assert {d["name"] for d in elenco.json()} == {"Mario Rossi", "In attesa"}
-    attesa = client.get(f"/api/admin/events/{ev['id']}/waitlist", headers=h)
-    assert [d["name"] for d in attesa.json()] == ["In attesa"]
-    # niente codice di annullamento né riferimenti al pagamento
-    for d in elenco.json() + attesa.json():
-        assert "cancel_token" not in d and "sumup_checkout_id" not in d
+@pytest.fixture
+def due_serate(db, make_event):
+    giochi = make_event(category="Giochi", title="Serata giochi")
+    aperitivo = make_event(category="Eventi Sociali", title="Aperitivo")
+    _prenotazione(db, giochi)
+    _prenotazione(db, giochi, id="attesa", name="In attesa", is_waitlist=True, confirmed=False)
+    _prenotazione(db, aperitivo)
+    return giochi, aperitivo
 
 
-def test_sola_lettura_non_modifica_nulla(client, db, account, make_event):
-    ev = make_event()
-    _prenotazione(db, ev, confirmed=False)
-    h, _ = account("accoglienza@example.com", ["accoglienza"])
-    assert client.post("/api/admin/event-signups/s1/confirm", headers=h).status_code == 403
-    assert client.patch("/api/admin/event-signups/s1/payment-status", json={"payment_completed": True},
-                        headers=h).status_code == 403
-    assert client.delete("/api/admin/event-signups/s1", headers=h).status_code == 403
-    assert client.post(f"/api/admin/events/{ev['id']}/send-reminder", headers=h).status_code == 403
-    assert run(db.event_signups.count_documents({})) == 1
-    # e non vede le altre sezioni
-    assert client.get("/api/admin/members", headers=h).status_code == 403
+def test_referente_vede_i_partecipanti_solo_degli_eventi_del_suo_club(client, account, due_serate):
+    giochi, aperitivo = due_serate
+    h, _ = account("giochi@example.com", ["referente_giochi"])
+    eventi = client.get("/api/accoglienza/eventi", headers=h).json()
+    assert [(e["title"], e["accesso"]) for e in eventi] == [("Serata giochi", "referente")]
+    r = client.get(f"/api/accoglienza/eventi/{giochi['id']}/partecipanti", headers=h)
+    assert r.status_code == 200
+    assert [p["name"] for p in r.json()["partecipanti"]] == ["Mario Rossi"]
+    assert [p["name"] for p in r.json()["lista_attesa"]] == ["In attesa"]
+    assert r.json()["persone_confermate"] == 2
+    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 403
+    # niente elenco globale delle prenotazioni
+    assert client.get("/api/admin/event-signups", headers=h).status_code == 403
 
 
-def test_chi_gestisce_le_prenotazioni_vede_ancora_il_codice(client, db, account, make_event):
-    ev = make_event()
-    _prenotazione(db, ev)
+def test_accoglienza_non_riceve_dati_che_permettono_di_agire(client, account, due_serate):
+    giochi, _ = due_serate
+    h, _ = account("giochi@example.com", ["referente_giochi"])
+    r = client.get(f"/api/accoglienza/eventi/{giochi['id']}/partecipanti", headers=h).json()
+    for p in r["partecipanti"] + r["lista_attesa"]:
+        assert not {"cancel_token", "sumup_checkout_id", "privacy_accepted"} & set(p)
+    assert "co_organizzatori" not in r["evento"]
+
+
+def test_co_organizzatore_senza_ruoli_vede_solo_il_suo_evento(client, account, admin_headers, due_serate):
+    giochi, aperitivo = due_serate
+    h, user_id = account("amica@example.com")  # socia senza ruoli
+    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 403
+    r = client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": [user_id]},
+                   headers=admin_headers)
+    assert r.status_code == 200 and r.json()[0]["email"] == "amica@example.com"
+    eventi = client.get("/api/accoglienza/eventi", headers=h).json()
+    assert [(e["title"], e["accesso"]) for e in eventi] == [("Aperitivo", "co-organizzatore")]
+    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 200
+    assert client.get(f"/api/accoglienza/eventi/{giochi['id']}/partecipanti", headers=h).status_code == 403
+    # resta senza accesso al resto dell'area admin
+    assert client.get("/api/admin/events", headers=h).status_code == 403
+    # tolto dai co-organizzatori, non vede più nulla
+    client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": []}, headers=admin_headers)
+    assert client.get(f"/api/accoglienza/eventi/{aperitivo['id']}/partecipanti", headers=h).status_code == 403
+
+
+def test_referente_nomina_co_organizzatori_solo_per_il_suo_club(client, account, due_serate):
+    giochi, aperitivo = due_serate
+    h, _ = account("giochi@example.com", ["referente_giochi"])
+    _, amica = account("amica@example.com")
+    url = "/api/admin/events/{}/co-organizzatori"
+    assert client.put(url.format(giochi["id"]), json={"user_ids": [amica]}, headers=h).status_code == 200
+    assert client.put(url.format(aperitivo["id"]), json={"user_ids": [amica]}, headers=h).status_code == 403
+    assert [p["id"] for p in client.get(url.format(giochi["id"]), headers=h).json()] == [amica]
+
+
+def test_co_organizzatori_inesistenti_rifiutati(client, admin_headers, due_serate):
+    giochi, _ = due_serate
+    r = client.put(f"/api/admin/events/{giochi['id']}/co-organizzatori", json={"user_ids": ["nessuno"]},
+                   headers=admin_headers)
+    assert r.status_code == 400
+
+
+def test_chi_gestisce_le_prenotazioni_vede_tutti_gli_eventi(client, account, due_serate):
     h, _ = account("org3@example.com", ["organizzatore_eventi"])
-    assert client.get("/api/admin/event-signups", headers=h).json()[0]["cancel_token"] == "codice-segreto"
+    eventi = client.get("/api/accoglienza/eventi", headers=h).json()
+    assert {e["accesso"] for e in eventi} == {"staff"} and len(eventi) == 2
+
+
+def test_accoglienza_senza_accesso_restituisce_elenco_vuoto(client, account, due_serate):
+    h, _ = account("nessuno@example.com")
+    assert client.get("/api/accoglienza/eventi", headers=h).json() == []
+    assert client.get("/api/accoglienza/eventi").status_code == 401
+
+
+def test_co_organizzatori_non_compaiono_nelle_pagine_pubbliche(client, db, admin_headers, account, due_serate):
+    _, aperitivo = due_serate
+    _, amica = account("amica@example.com")
+    client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": [amica]},
+               headers=admin_headers)
+    assert all("co_organizzatori" not in e for e in client.get("/api/events").json())
+    assert "co_organizzatori" not in client.get(f"/api/events/{aperitivo['slug']}").json()
+
+
+def test_modificare_l_evento_non_toglie_i_co_organizzatori(client, db, admin_headers, account, due_serate):
+    _, aperitivo = due_serate
+    _, amica = account("amica@example.com")
+    client.put(f"/api/admin/events/{aperitivo['id']}/co-organizzatori", json={"user_ids": [amica]},
+               headers=admin_headers)
+    r = client.put(f"/api/admin/events/{aperitivo['id']}", json={"title": "Aperitivo nuovo"}, headers=admin_headers)
+    assert r.status_code == 200, r.text
+    assert run(db.events.find_one({"id": aperitivo["id"]}))["co_organizzatori"] == [amica]

@@ -35,6 +35,7 @@ from routes import (
     film_club,
     statistiche,
     staff,
+    accoglienza,
 )
 from routes.eventi import EVENTS
 
@@ -70,6 +71,7 @@ for _module in (
     film_club,
     statistiche,
     staff,
+    accoglienza,
 ):
     app.include_router(_module.router)
 
