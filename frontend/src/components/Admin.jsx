@@ -3096,7 +3096,9 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
                 <span className="font-sans text-xs font-semibold text-tv-green-deep/50 ml-2">{HOME_EVENTS_SHOWN} di {upcomingEvents}</span>
               )}
             </h3>
-            <button onClick={() => onNavigate("events")} className="text-xs font-bold text-tv-green-deep/50 hover:text-tv-green-deep">Gestisci →</button>
+            {canSee("events") && (
+              <button onClick={() => onNavigate("events")} className="text-xs font-bold text-tv-green-deep/50 hover:text-tv-green-deep">Gestisci →</button>
+            )}
           </div>
           <div className="divide-y divide-tv-green-deep/5">
             {data.events.filter(e => !isPast(e.date)).slice(0, HOME_EVENTS_SHOWN).map(ev => {
@@ -4241,6 +4243,7 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null }) => {
             />
           ) : tab === "event-signups" ? (
             <EventSignupsManager
+              readOnly={!can("prenotazioni.gestisci", "pagamenti.gestisci")}
               signups={data["event-signups"]}
               members={data.members}
               events={data.events}
@@ -4849,7 +4852,7 @@ const BulkNotifyModal = ({ signupIds, allItems, event, token, onClose }) => {
 
 // ─── Event signups — master-detail con tabella compatta ──────────────────────
 
-const SignupRow = ({ row, founderEmails, isSelected, onToggleSelect, onConfirm, onPromote, onTogglePayment, onToggleCollaboratore, onDelete, onDeleteWaitlist, onNotify, isPastEvent, token, onReload }) => {
+const SignupRow = ({ readOnly = false, row, founderEmails, isSelected, onToggleSelect, onConfirm, onPromote, onTogglePayment, onToggleCollaboratore, onDelete, onDeleteWaitlist, onNotify, isPastEvent, token, onReload }) => {
   const [showGuests, setShowGuests] = useState(false);
   const [removingGuest, setRemovingGuest] = useState(null);
   const hasGuests = (row.ospiti || []).length > 0;
@@ -4876,8 +4879,10 @@ const SignupRow = ({ row, founderEmails, isSelected, onToggleSelect, onConfirm, 
         : "hover:bg-tv-cream/60"
       }`}>
         <td className="py-3 pl-4 pr-2 w-8">
-          <input type="checkbox" checked={isSelected} onChange={() => onToggleSelect(row.id)}
-            className="w-4 h-4 accent-tv-green cursor-pointer" />
+          {!readOnly && (
+            <input type="checkbox" checked={isSelected} onChange={() => onToggleSelect(row.id)}
+              className="w-4 h-4 accent-tv-green cursor-pointer" />
+          )}
         </td>
         <td className="py-3 pr-3">
           <div className="flex items-center gap-2">
@@ -4928,6 +4933,7 @@ const SignupRow = ({ row, founderEmails, isSelected, onToggleSelect, onConfirm, 
             : <span title="In attesa" className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-tv-orange/15 text-tv-bordeaux text-xs">⏳</span>}
         </td>
         <td className="py-3 pr-4 text-right">
+          {!readOnly && (
           <div className="flex items-center justify-end gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 sm:transition-opacity">
             <button onClick={() => onToggleCollaboratore(row)}
               title={row.is_collaboratore ? "Togli da collaboratori" : "Segna come collaboratore"}
@@ -4974,6 +4980,7 @@ const SignupRow = ({ row, founderEmails, isSelected, onToggleSelect, onConfirm, 
               <Trash2 size={13}/>
             </button>
           </div>
+          )}
         </td>
       </tr>
       {showGuests && hasGuests && row.ospiti.map((g, i) => (
@@ -5001,6 +5008,7 @@ const SignupRow = ({ row, founderEmails, isSelected, onToggleSelect, onConfirm, 
           </td>
           <td colSpan={2} className="py-2 pr-4 text-[11px] text-tv-green-deep/35">accompagnatore</td>
           <td className="py-2 pr-4 text-right">
+            {!readOnly && (
             <button
               onClick={() => handleRemoveGuest(i)}
               disabled={removingGuest === i}
@@ -5009,6 +5017,7 @@ const SignupRow = ({ row, founderEmails, isSelected, onToggleSelect, onConfirm, 
             >
               <Trash2 size={12}/>
             </button>
+            )}
           </td>
         </tr>
       ))}
@@ -5016,7 +5025,7 @@ const SignupRow = ({ row, founderEmails, isSelected, onToggleSelect, onConfirm, 
   );
 };
 
-const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, onDelete, onDeleteWaitlist, onTogglePayment, token, onReload }) => {
+const EventSignupsManager = ({ readOnly = false, signups, members, events, onConfirm, onPromote, onDelete, onDeleteWaitlist, onTogglePayment, token, onReload }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
   const [reminderLoading, setReminderLoading] = useState(null);
@@ -5313,7 +5322,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                     className="p-2 rounded-xl hover:bg-tv-green/15 text-tv-green-deep/40 hover:text-tv-green-deep transition-colors flex-shrink-0">
                     <Printer size={15}/>
                   </button>
-                  {!isPastEvent && (
+                  {!isPastEvent && !readOnly && (
                     <button onClick={() => sendReminder(selectedGroup.ev.id, selectedGroup.ev.title)}
                       disabled={reminderLoading === selectedGroup.ev.id} title="Invia reminder ai confermati"
                       className="p-2 rounded-xl hover:bg-tv-orange/20 text-tv-green-deep/40 hover:text-tv-orange transition-colors flex-shrink-0 disabled:opacity-40">
@@ -5384,7 +5393,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                       <button onClick={() => setSpotsEdit(null)} className="text-tv-green-deep/40 hover:text-tv-green-deep">✕</button>
                     </span>
                   ) : (
-                    <button onClick={() => setSpotsEdit(selectedGroup.ev.max_participants ?? (selectedGroup.ev.spots + confirmedPpl))}
+                    <button disabled={readOnly} onClick={() => setSpotsEdit(selectedGroup.ev.max_participants ?? (selectedGroup.ev.spots + confirmedPpl))}
                       className="inline-flex items-center gap-1 text-[11px] font-bold bg-tv-sky/30 text-tv-green-deep px-2.5 py-1 rounded-full hover:bg-tv-sky/50 transition-colors">
                       🎟️ {selectedGroup.ev.max_participants ?? (selectedGroup.ev.spots + confirmedPpl)} max
                     </button>
@@ -5430,7 +5439,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                   <input type="text" placeholder="Cerca nome o email…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
                     className="w-full pl-8 pr-4 py-1.5 rounded-xl bg-tv-cream border border-tv-green-deep/15 focus:border-tv-green outline-none text-xs text-tv-green-deep"/>
                 </div>
-                {selectedIds.size > 0 ? (
+                {selectedIds.size > 0 && !readOnly ? (
                   <div className="flex items-center gap-2 bg-tv-green/10 border border-tv-green/25 rounded-xl px-3 py-1.5">
                     <span className="text-xs font-bold text-tv-green-deep">{selectedIds.size} sel.</span>
                     <button onClick={() => setSelectedIds(new Set())} className="text-[10px] text-tv-green-deep/50 hover:text-tv-bordeaux font-bold">✕</button>
@@ -5460,14 +5469,14 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                         <thead className="sticky top-0 bg-tv-cream/95 backdrop-blur-sm z-10">
                           <tr className="text-left border-b border-tv-green-deep/10">
                             <th className="py-2.5 pl-4 pr-2 w-8">
-                              <input type="checkbox"
+                              {!readOnly && <input type="checkbox"
                                 checked={filteredItems.length > 0 && filteredItems.every(r=>selectedIds.has(r.id))}
                                 onChange={() => {
                                   if (filteredItems.every(r=>selectedIds.has(r.id))) setSelectedIds(new Set());
                                   else setSelectedIds(new Set(filteredItems.map(r=>r.id)));
                                 }}
                                 className="w-4 h-4 accent-tv-green cursor-pointer"
-                              />
+                              />}
                             </th>
                             <th className="py-2.5 pr-3 text-[10px] font-bold uppercase tracking-wider text-tv-green-deep/40">Partecipante</th>
                             <th className="py-2.5 pr-3 text-[10px] font-bold uppercase tracking-wider text-tv-green-deep/40 text-center w-12">N.</th>
@@ -5480,6 +5489,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                         <tbody>
                           {filteredItems.map(row => (
                             <SignupRow
+                              readOnly={readOnly}
                               key={row.id}
                               row={row}
                               founderEmails={founderEmails}
@@ -5516,7 +5526,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                             {/* Top: nome + stato */}
                             <div className="flex items-start justify-between gap-2 mb-2">
                               <div className="flex items-center gap-2 min-w-0">
-                                {!isPastEvent && (
+                                {!isPastEvent && !readOnly && (
                                   <input type="checkbox" checked={selectedIds.has(row.id)} onChange={() => toggleSelect(row.id)}
                                     className="w-4 h-4 accent-tv-green cursor-pointer shrink-0"/>
                                 )}
@@ -5572,6 +5582,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                               )}
                             </div>
                             {/* Azioni */}
+                            {!readOnly && (
                             <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-tv-green-deep/8">
                               <button onClick={() => toggleCollaboratore(row)} aria-pressed={!!row.is_collaboratore}
                                 className={`flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold rounded-full transition-colors ${
@@ -5616,6 +5627,7 @@ const EventSignupsManager = ({ signups, members, events, onConfirm, onPromote, o
                                 <Trash2 size={12}/>
                               </button>
                             </div>
+                            )}
                           </div>
                         );
                       })}
