@@ -145,3 +145,51 @@ def test_le_modifiche_finiscono_nel_registro(client, account, admin_headers):
     assert len(voci) == 1
     assert voci[0]["chi_nome"] == "org2"
     assert voci[0]["metodo"] == "POST" and voci[0]["percorso"] == "/api/admin/event-ideas"
+
+
+# ---------------------------------------------------------------- sola lettura dei partecipanti
+
+def _prenotazione(db, ev, **campi):
+    doc = {"id": "s1", "event_id": ev["id"], "event_title": ev["title"], "name": "Mario Rossi",
+           "email": "mario@example.com", "confirmed": True, "is_waitlist": False,
+           "cancel_token": "codice-segreto", "sumup_checkout_id": "chk-1", "created_at": "2027-01-01T10:00:00"}
+    doc.update(campi)
+    run(db.event_signups.insert_one(dict(doc)))
+    return doc
+
+
+@pytest.mark.parametrize("ruolo", ["accoglienza", "referente_giochi"])
+def test_sola_lettura_vede_i_partecipanti(client, db, account, make_event, ruolo):
+    ev = make_event()
+    _prenotazione(db, ev)
+    _prenotazione(db, ev, id="s2", name="In attesa", is_waitlist=True, confirmed=False, cancel_token="altro")
+    h, _ = account(f"{ruolo}@example.com", [ruolo])
+    elenco = client.get("/api/admin/event-signups", headers=h)
+    assert elenco.status_code == 200
+    assert {d["name"] for d in elenco.json()} == {"Mario Rossi", "In attesa"}
+    attesa = client.get(f"/api/admin/events/{ev['id']}/waitlist", headers=h)
+    assert [d["name"] for d in attesa.json()] == ["In attesa"]
+    # niente codice di annullamento né riferimenti al pagamento
+    for d in elenco.json() + attesa.json():
+        assert "cancel_token" not in d and "sumup_checkout_id" not in d
+
+
+def test_sola_lettura_non_modifica_nulla(client, db, account, make_event):
+    ev = make_event()
+    _prenotazione(db, ev, confirmed=False)
+    h, _ = account("accoglienza@example.com", ["accoglienza"])
+    assert client.post("/api/admin/event-signups/s1/confirm", headers=h).status_code == 403
+    assert client.patch("/api/admin/event-signups/s1/payment-status", json={"payment_completed": True},
+                        headers=h).status_code == 403
+    assert client.delete("/api/admin/event-signups/s1", headers=h).status_code == 403
+    assert client.post(f"/api/admin/events/{ev['id']}/send-reminder", headers=h).status_code == 403
+    assert run(db.event_signups.count_documents({})) == 1
+    # e non vede le altre sezioni
+    assert client.get("/api/admin/members", headers=h).status_code == 403
+
+
+def test_chi_gestisce_le_prenotazioni_vede_ancora_il_codice(client, db, account, make_event):
+    ev = make_event()
+    _prenotazione(db, ev)
+    h, _ = account("org3@example.com", ["organizzatore_eventi"])
+    assert client.get("/api/admin/event-signups", headers=h).json()[0]["cancel_token"] == "codice-segreto"

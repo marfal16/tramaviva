@@ -11,6 +11,7 @@ modificare RUOLI qui sotto: le rotte chiedono un permesso (es. "eventi.gestisci"
 # ---- Permessi: azioni elementari ----
 PERMESSI = {
     "eventi.gestisci": "Creare e modificare eventi, immagini, gallerie, calendario e idee per eventi",
+    "prenotazioni.leggi": "Vedere chi partecipa agli eventi e la lista d'attesa, senza poter modificare nulla",
     "prenotazioni.gestisci": "Confermare e cancellare prenotazioni, lista d'attesa, promemoria e avvisi ai partecipanti",
     "pagamenti.gestisci": "Donazioni e stato dei pagamenti (quote, prenotazioni), ricontrollo dei pagamenti SumUp",
     "soci.leggi": "Vedere l'elenco dei soci (nome, email, tessera)",
@@ -48,18 +49,23 @@ RUOLI = {
     },
     "referente_libro": {
         "nome": "Referente Club del Libro",
-        "descrizione": "Gestisce il Club del Libro.",
-        "permessi": {"club.libro"},
+        "descrizione": "Gestisce il Club del Libro e vede chi partecipa agli incontri.",
+        "permessi": {"club.libro", "prenotazioni.leggi"},
     },
     "referente_cinema": {
         "nome": "Referente Cineforum",
-        "descrizione": "Gestisce il Cineforum.",
-        "permessi": {"club.cinema"},
+        "descrizione": "Gestisce il Cineforum e vede chi partecipa alle serate.",
+        "permessi": {"club.cinema", "prenotazioni.leggi"},
     },
     "referente_giochi": {
         "nome": "Referente La Trama è Tratta",
-        "descrizione": "Gestisce il catalogo dei giochi e le serate giochi.",
-        "permessi": {"club.giochi"},
+        "descrizione": "Gestisce il catalogo dei giochi e vede chi partecipa alle serate giochi.",
+        "permessi": {"club.giochi", "prenotazioni.leggi"},
+    },
+    "accoglienza": {
+        "nome": "Accoglienza",
+        "descrizione": "Vede i partecipanti agli eventi (per esempio per l'accoglienza all'ingresso), senza modificare nulla.",
+        "permessi": {"prenotazioni.leggi"},
     },
     "comunicazione": {
         "nome": "Comunicazione",

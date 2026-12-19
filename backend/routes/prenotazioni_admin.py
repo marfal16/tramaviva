@@ -12,8 +12,22 @@ from schemas import BulkConfirmPayload, PaymentStatusUpdate
 router = APIRouter(prefix="/api")
 
 
-@router.get("/admin/event-signups", dependencies=[Depends(richiede("prenotazioni.gestisci", "pagamenti.gestisci"))])
-async def admin_event_signups():
+# Chi ha solo "prenotazioni.leggi" non riceve i dati che permettono di agire sulla prenotazione:
+# con il codice di annullamento chiunque può annullarla dal link pubblico /cancella/<codice>.
+_CAMPI_SOLO_GESTIONE = ("cancel_token", "sumup_checkout_id")
+
+
+def _per_chi_legge(docs: list, attore: dict) -> list:
+    if attore["permessi"] & {"prenotazioni.gestisci", "pagamenti.gestisci"}:
+        return docs
+    for d in docs:
+        for campo in _CAMPI_SOLO_GESTIONE:
+            d.pop(campo, None)
+    return docs
+
+
+@router.get("/admin/event-signups")
+async def admin_event_signups(attore: dict = Depends(richiede("prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"))):
     docs = await db.event_signups.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     member_emails = await _get_member_emails()
     events = await db.events.find({}, {"_id": 0, "id": 1, "contributo": 1}).to_list(1000)
@@ -22,7 +36,7 @@ async def admin_event_signups():
         d["is_member"] = (d.get("email") or "").lower() in member_emails
         event = events_map.get(d.get("event_id"), {})
         d["contributo"] = event.get("contributo", 0)
-    return docs
+    return _per_chi_legge(docs, attore)
 
 @router.post("/admin/event-signups/{signup_id}/confirm", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
 async def confirm_event_signup(signup_id: str):
@@ -310,13 +324,13 @@ async def admin_remove_event_signup_donation(signup_id: str):
         raise HTTPException(status_code=404, detail="Richiesta non trovata")
     return {"ok": True}
 
-@router.get("/admin/events/{event_id}/waitlist", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
-async def admin_get_waitlist(event_id: str):
+@router.get("/admin/events/{event_id}/waitlist")
+async def admin_get_waitlist(event_id: str, attore: dict = Depends(richiede("prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"))):
     docs = await db.event_signups.find(
         {"event_id": event_id, "is_waitlist": True},
         {"_id": 0}
     ).sort("created_at", 1).to_list(200)
-    return docs
+    return _per_chi_legge(docs, attore)
 
 @router.post("/admin/event-signups/{signup_id}/promote-from-waitlist", dependencies=[Depends(richiede("prenotazioni.gestisci"))])
 async def promote_from_waitlist(signup_id: str):
