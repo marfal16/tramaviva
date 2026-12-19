@@ -1462,10 +1462,56 @@ async def create_sumup_checkout(payload: PaymentRequest, request: Request):
     return {"id": checkout["id"], "status": "PENDING", "checkout_url": checkout["checkout_url"], "amount": checkout["amount"]}
 
 # ========== ADMIN AUTH ==========
-ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "admin123")
+# Nessun valore di riserva: senza ADMIN_TOKEN l'area admin resta chiusa invece di aprirsi con una password nota.
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
+if not ADMIN_TOKEN:
+    logger.critical("ADMIN_TOKEN non impostata: l'area admin è disattivata.")
+elif len(ADMIN_TOKEN) < 16:
+    logger.warning("ADMIN_TOKEN è più corta di 16 caratteri: usa una password più lunga.")
+
+# ========== LIMITE AI TENTATIVI DI ACCESSO ==========
+# Dopo AUTH_MAX_FAILURES password sbagliate dallo stesso indirizzo IP in AUTH_WINDOW_MINUTES minuti,
+# quell'indirizzo viene bloccato fino alla fine della finestra. I tentativi stanno in MongoDB (e non in memoria)
+# perché su Vercel ogni richiesta può arrivare a un'istanza diversa; un indice TTL li cancella da solo.
+AUTH_MAX_FAILURES = 10
+AUTH_WINDOW_MINUTES = 15
+_auth_index_ready = False
+
+
+def _auth_key(scope: str, request: Request) -> str:
+    return f"{scope}:{_client_ip(request)}"
+
+
+async def _check_auth_lockout(scope: str, request: Request) -> None:
+    since = datetime.now(timezone.utc) - timedelta(minutes=AUTH_WINDOW_MINUTES)
+    failures = await db.auth_failures.count_documents({"key": _auth_key(scope, request), "at": {"$gte": since}})
+    if failures >= AUTH_MAX_FAILURES:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Troppi tentativi non riusciti. Riprova tra {AUTH_WINDOW_MINUTES} minuti.",
+        )
+
+
+async def _record_auth_failure(scope: str, request: Request) -> None:
+    global _auth_index_ready
+    if not _auth_index_ready:
+        try:
+            await db.auth_failures.create_index("at", expireAfterSeconds=AUTH_WINDOW_MINUTES * 60)
+        except Exception as e:
+            logger.warning(f"Indice dei tentativi di accesso non creato: {e}")
+        _auth_index_ready = True
+    await db.auth_failures.insert_one({"key": _auth_key(scope, request), "at": datetime.now(timezone.utc)})
+    logger.warning(f"Accesso non riuscito ({scope}) da {_client_ip(request)}")
+
+
+def _admin_token_ok(token: str) -> bool:
+    """Confronto a tempo costante: il tempo di risposta non rivela quanti caratteri sono giusti."""
+    return bool(ADMIN_TOKEN) and hmac.compare_digest((token or "").encode(), ADMIN_TOKEN.encode())
 
 # ========== SOCIO AUTH ==========
 JWT_SECRET = os.environ.get("JWT_SECRET", "tramaviva-secret-CHANGE-IN-PRODUCTION")
+if JWT_SECRET == "tramaviva-secret-CHANGE-IN-PRODUCTION":
+    logger.critical("JWT_SECRET non impostata: i login dei soci usano una chiave pubblica e falsificabile.")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_DAYS = 7
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://www.tramavivaaps.com")
@@ -1532,11 +1578,13 @@ async def require_socio(authorization: Optional[str] = Header(default=None)):
         raise HTTPException(status_code=401, detail="Utente non trovato")
     return user
 
-def require_admin(authorization: Optional[str] = Header(default=None)):
+async def require_admin(request: Request, authorization: Optional[str] = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Token mancante")
+    await _check_auth_lockout("admin", request)
     token = authorization.split(" ", 1)[1].strip()
-    if token != ADMIN_TOKEN:
+    if not _admin_token_ok(token):
+        await _record_auth_failure("admin", request)
         raise HTTPException(status_code=401, detail="Token non valido")
     return True
 
@@ -3529,9 +3577,11 @@ async def delete_donation(donation_id: str):
 
 
 @api_router.post("/admin/login")
-async def admin_login(payload: dict):
+async def admin_login(payload: dict, request: Request):
+    await _check_auth_lockout("admin", request)
     token = (payload or {}).get("token", "")
-    if token != ADMIN_TOKEN:
+    if not isinstance(token, str) or not _admin_token_ok(token):
+        await _record_auth_failure("admin", request)
         raise HTTPException(status_code=401, detail="Password non valida")
     return {"ok": True}
 
@@ -3565,10 +3615,12 @@ async def socio_register(payload: SocioCreate):
     return {"token": token, "user": {"id": user_id, "email": email, "name": payload.name.strip(), "bio": None, "has_avatar": False}}
 
 @api_router.post("/auth/login", dependencies=[Depends(verify_recaptcha("login"))])
-async def socio_login(payload: SocioLogin):
+async def socio_login(payload: SocioLogin, request: Request):
+    await _check_auth_lockout("socio", request)
     email = payload.email.lower().strip()
     user = await db.users.find_one({"email": email})
     if not user or not _verify_password(payload.password, user.get("password_hash", "")):
+        await _record_auth_failure("socio", request)
         raise HTTPException(status_code=401, detail="Email o password non corretti.")
     token = _create_access_token(user["id"])
     return {"token": token, "user": {"id": user["id"], "email": user["email"], "name": user["name"], "bio": user.get("bio"), "has_avatar": user.get("has_avatar", False)}}

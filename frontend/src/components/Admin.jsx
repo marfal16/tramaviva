@@ -50,7 +50,8 @@ const Login = ({ onLogin }) => {
       toast.success("Benvenut*!");
       onLogin(pwd);
     } catch (err) {
-      toast.error("Password non valida.");
+      // 429: troppi tentativi sbagliati, il server dice quanto aspettare
+      toast.error(err?.response?.status === 429 ? err.response.data?.detail : "Password non valida.");
     } finally {
       setLoading(false);
     }
