@@ -2,3 +2,6 @@
 
 # Ambiente Python locale per i test
 .venv/
+
+# Email salvate dal backend locale (dev_locale.py)
+posta_locale/
