@@ -1,5 +1,7 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { Logo } from "./Logo";
@@ -137,6 +139,23 @@ const NAV_GROUPS = [
   { single: true, key: "donations", label: "Donazioni", icon: Heart },
   { single: true, key: "projects", label: "Progetti", icon: FolderKanban },
 ];
+// Permessi che servono per vedere ogni sezione (uno qualsiasi basta). Devono corrispondere a backend/permessi.py:
+// il backend controlla comunque ogni richiesta, qui si nasconde solo quello che non si può usare.
+const SECTION_PERMS = {
+  events: ["eventi.gestisci"],
+  "event-signups": ["prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"],
+  "libro-soci": ["soci.leggi", "soci.gestisci"],
+  contacts: ["messaggi.gestisci"],
+  missions: ["contenuti.gestisci"],
+  books: ["club.libro"],
+  cineforum: ["club.cinema"],
+  boardgames: ["club.giochi"],
+  donations: ["pagamenti.gestisci"],
+  projects: ["contenuti.gestisci"],
+  privacy: ["privacy.gestisci"],
+};
+const sectionAllowed = (permSet, key) => !SECTION_PERMS[key] || SECTION_PERMS[key].some((p) => permSet.has(p));
+
 // flat list for compatibility (badge logic, etc.)
 // "Privacy e dati" non è nel menu: si apre dal pulsante nella dashboard, ma serve qui per il titolo della pagina.
 const NAV = [
@@ -2978,7 +2997,7 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
 
 const HOME_EVENTS_SHOWN = 5;
 
-const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo }) => {
+const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo, canSee = () => true }) => {
   const upcomingEvents = data.events.filter(e => !isPast(e.date)).length;
   const upcomingEventIds = new Set(data.events.filter(e => !isPast(e.date)).map(e => e.id));
   const regEmails = new Set((data.registrations || []).map(r => (r.email || "").toLowerCase()));
@@ -3032,7 +3051,10 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
 
       {/* Section navigation cards — compact */}
       <div className="space-y-4 mb-6">
-        {sectionGroups.map(group => (
+        {sectionGroups
+          .map(group => ({ ...group, sections: group.sections.filter(sec => canSee(sec.key)) }))
+          .filter(group => group.sections.length > 0)
+          .map(group => (
           <div key={group.groupKey}>
             <div className="text-xs font-bold uppercase tracking-widest text-tv-green-deep/50 mb-2">{group.label}</div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
@@ -3062,7 +3084,8 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
         ))}
       </div>
 
-      {/* Panels — 2 columns */}
+      {/* Panels — 2 columns (servono le prenotazioni: solo per chi può vederle) */}
+      {canSee("event-signups") && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Prossimi eventi */}
         <div className="bg-white rounded-2xl border border-tv-green-deep/10 overflow-hidden">
@@ -3157,6 +3180,7 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
           })()}
         </div>
       </div>
+      )}
     </div>
   );
 };
@@ -3454,8 +3478,14 @@ const CalendarManager = ({ token, onReload }) => {
   );
 };
 
-const Dashboard = ({ token, onLogout }) => {
+const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null }) => {
   const [tab, setTab] = useState("home");
+  const permSet = useMemo(() => new Set(permessi), [permessi]);
+  const can = useCallback((...ps) => ps.some((p) => permSet.has(p)), [permSet]);
+  const canSee = useCallback((key) => sectionAllowed(permSet, key), [permSet]);
+  const navGroups = useMemo(() => NAV_GROUPS
+    .map((g) => (g.single ? g : { ...g, items: (g.items || []).filter((i) => canSee(i.key)) }))
+    .filter((g) => (g.single ? canSee(g.key) : g.items.length > 0)), [canSee]);
   const [data, setData] = useState({
     registrations: [], "event-signups": [], contacts: [], events: [], members: [], books: [], reviews: [], proposals: [],
     films: [], "film-reviews": [], "film-proposals": [],
@@ -3522,20 +3552,27 @@ const Dashboard = ({ token, onLogout }) => {
 
     if (!silent) setLoading(true);
     try {
+      // Si chiede solo ciò che i permessi consentono; un rifiuto (403) dà una lista vuota invece di bloccare tutto.
+      const get = (url, perms = null, config = authHeader) => (perms && !can(...perms))
+        ? Promise.resolve({ data: [] })
+        : axios.get(url, config).catch((e) => {
+          if (e.response?.status === 403) return { data: [] };
+          throw e;
+        });
       const [r, es, c, ev, mem, bk, rv, pr, mis, don, fl, frv, fpr] = await Promise.all([
-        axios.get(`${API}/admin/registrations`, authHeader),
-        axios.get(`${API}/admin/event-signups`, authHeader),
-        axios.get(`${API}/admin/contacts`, authHeader),
-        axios.get(`${API}/admin/events`, authHeader),
-        axios.get(`${API}/admin/members`, authHeader),
-        axios.get(`${API}/books`, { ...authHeader, params: { _t: Date.now() } }),
-        axios.get(`${API}/admin/reviews`, authHeader),
-        axios.get(`${API}/admin/proposals`, authHeader),
-        axios.get(`${API}/admin/missions`, authHeader),
-        axios.get(`${API}/admin/donations`, authHeader),
-        axios.get(`${API}/films`, { ...authHeader, params: { _t: Date.now() } }),
-        axios.get(`${API}/admin/film-reviews`, authHeader),
-        axios.get(`${API}/admin/film-proposals`, authHeader),
+        get(`${API}/admin/registrations`, ["soci.gestisci"]),
+        get(`${API}/admin/event-signups`, SECTION_PERMS["event-signups"]),
+        get(`${API}/admin/contacts`, ["messaggi.gestisci"]),
+        get(`${API}/admin/events`),
+        get(`${API}/admin/members`, ["soci.leggi", "soci.gestisci"]),
+        get(`${API}/books`, null, { ...authHeader, params: { _t: Date.now() } }),
+        get(`${API}/admin/reviews`, ["club.libro"]),
+        get(`${API}/admin/proposals`, ["club.libro"]),
+        get(`${API}/admin/missions`, ["contenuti.gestisci"]),
+        get(`${API}/admin/donations`, ["pagamenti.gestisci"]),
+        get(`${API}/films`, null, { ...authHeader, params: { _t: Date.now() } }),
+        get(`${API}/admin/film-reviews`, ["club.cinema"]),
+        get(`${API}/admin/film-proposals`, ["club.cinema"]),
       ]);
       setData({
         registrations: r.data || [],
@@ -3934,7 +3971,7 @@ const Dashboard = ({ token, onLogout }) => {
 
           {/* Desktop nav */}
           <nav className="hidden md:flex items-center gap-0.5 flex-1">
-            {NAV_GROUPS.map((entry) => {
+            {navGroups.map((entry) => {
               if (entry.single) {
                 if (entry.key === "home") return null;
                 return (
@@ -4020,6 +4057,9 @@ const Dashboard = ({ token, onLogout }) => {
             >
               <Download size={14} /> Esporta
             </button>
+            {nomeAccount && (
+              <span className="hidden md:inline text-xs font-bold text-tv-cream/60 px-2">{nomeAccount}</span>
+            )}
             <button
               onClick={onLogout}
               data-testid="admin-logout"
@@ -4041,7 +4081,7 @@ const Dashboard = ({ token, onLogout }) => {
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-tv-cream/10 bg-tv-green-deep">
             <div className="px-4 py-3 space-y-1">
-              {NAV_GROUPS.map(entry => {
+              {navGroups.map(entry => {
                 if (entry.single) {
                   return (
                     <button
@@ -4124,7 +4164,7 @@ const Dashboard = ({ token, onLogout }) => {
       <main>
         <div className="p-4 md:p-8">
           {tab === "home" ? (
-            <DashboardHome data={data} onNavigate={setTab} activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} />
+            <DashboardHome data={data} onNavigate={setTab} activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} canSee={canSee} />
           ) : loading ? (
             <div className="text-tv-green-deep/60 flex items-center gap-2 font-bold" data-testid="admin-loading">
               <Loader2 className="animate-spin" size={18} /> Caricamento in corso...
@@ -7264,24 +7304,75 @@ const MemberEditor = ({ token, initial, onClose, onSaved, basicOnly = false }) =
 };
 
 // ─── Wrapper che gestisce autenticazione ───────────────────
+// Si entra in due modi:
+// - con la password condivisa (vale come Amministratore, finché esiste);
+// - con il proprio account da socio, se si ha almeno un ruolo: si vedono solo le sezioni consentite.
 const AdminPage = () => {
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
+  const navigate = useNavigate();
+  const { token: socioToken, loading: authLoading } = useAuth();
+  const [pwdToken, setPwdToken] = useState(() => localStorage.getItem(TOKEN_KEY));
+  const token = pwdToken || socioToken;
+  const [io, setIo] = useState(undefined); // undefined = sto controllando; null = serve il login
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!token) { setIo(null); return; }
+    setIo(undefined);
+    axios.get(`${API}/admin/ruoli`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => setIo(r.data.io))
+      .catch((e) => {
+        if (e.response?.status === 403) { setIo({ senzaRuolo: true }); return; }
+        if (pwdToken) { localStorage.removeItem(TOKEN_KEY); setPwdToken(null); }
+        setIo(null);
+      });
+  }, [token, pwdToken, authLoading]);
 
   const handleLogin = (t) => {
     localStorage.setItem(TOKEN_KEY, t);
-    setToken(t);
+    setPwdToken(t);
   };
 
   const handleLogout = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
+    if (pwdToken) {
+      localStorage.removeItem(TOKEN_KEY);
+      setPwdToken(null);
+    } else {
+      navigate("/area-soci");
+    }
   };
 
-  if (!token) {
+  if (authLoading || io === undefined) {
+    return <div className="min-h-screen bg-tv-cream flex items-center justify-center text-tv-green-deep/60">Caricamento…</div>;
+  }
+  if (io === null) {
     return <Login onLogin={handleLogin} />;
   }
+  if (io.senzaRuolo) {
+    return (
+      <div className="min-h-screen bg-tv-cream flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-white rounded-[2rem] p-8 text-center border border-tv-green-deep/10">
+          <Lock className="mx-auto text-tv-bordeaux" />
+          <h1 className="mt-3 font-display font-black text-2xl text-tv-green-deep">Nessuna sezione da gestire</h1>
+          <p className="mt-2 text-sm text-tv-green-deep/70">
+            Il tuo account non ha un ruolo nel pannello di gestione. Se sei Partner di un evento,
+            lo trovi nella tua area soci, nella scheda «Gestione».
+          </p>
+          <button onClick={() => navigate("/area-soci")} className="mt-5 px-5 py-3 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm">
+            Vai all'area soci
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-  return <Dashboard token={token} onLogout={handleLogout} />;
+  return (
+    <Dashboard
+      token={token}
+      onLogout={handleLogout}
+      permessi={io.permessi || []}
+      nomeAccount={io.tipo === "account" ? io.nome : null}
+    />
+  );
 };
 
 export default AdminPage;

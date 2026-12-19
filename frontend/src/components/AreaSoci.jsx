@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import {
   LogOut, Camera, Edit2, Check, X, Calendar, ChevronRight,
   Loader2, Lock, Star, BookOpen, Film, MessageSquare, ThumbsUp, Award,
-  Heart, Send, Trash2, ImagePlus, Users, Trophy, Gift, Plus
+  Heart, Send, Trash2, ImagePlus, Users, Trophy, Gift, Plus, ShieldCheck
 } from "lucide-react";
 import Navbar from "./Navbar";
 import CoverSearchWidget from "./CoverSearchWidget";
@@ -14,6 +14,7 @@ import { BOOK_GENRES } from "./ClubDelLibro";
 import { FILM_GENRES } from "../lib/films";
 import Footer from "./Footer";
 import { CLUBS_CONFIG } from "../clubsConfig";
+import Gestione from "./Gestione";
 
 const API = process.env.REACT_APP_BACKEND_URL;
 
@@ -587,6 +588,17 @@ export const AreaSoci = () => {
 
   const [loadingTab, setLoadingTab] = useState(false);
 
+  // Gestione: eventi di cui si è staff, referente o Partner (la scheda compare solo se c'è qualcosa da gestire)
+  const [eventiGestiti, setEventiGestiti] = useState([]);
+  const caricaEventiGestiti = useCallback(() => {
+    if (!token) return;
+    fetch(`${API}/api/eventi-gestiti`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.json() : []))
+      .then(setEventiGestiti)
+      .catch(() => setEventiGestiti([]));
+  }, [token]);
+  useEffect(() => { caricaEventiGestiti(); }, [caricaEventiGestiti]);
+
   // Missioni state
   const [missionsData, setMissionsData] = useState(null);
 
@@ -699,6 +711,9 @@ export const AreaSoci = () => {
     { key: "clubs",   label: "I nostri Club",  icon: BookOpen },
     { key: "profilo", label: "Profilo",        icon: Edit2 },
   ];
+  if ((user.ruoli || []).length > 0 || eventiGestiti.length > 0) {
+    tabs.push({ key: "gestione", label: "Gestione", icon: ShieldCheck });
+  }
 
   return (
     <div className="App bg-tv-cream min-h-screen">
@@ -758,6 +773,10 @@ export const AreaSoci = () => {
             ))}
           </div>
         </div>
+
+        {tab === "gestione" && (
+          <Gestione token={token} user={user} eventi={eventiGestiti} onRicarica={caricaEventiGestiti} />
+        )}
 
         {/* ── Tab: eventi ── */}
         {tab === "eventi" && (

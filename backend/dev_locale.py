@@ -10,7 +10,10 @@
 
 Accessi di prova (validi solo qui):
 - admin:  password  admin-locale-prova
-- socia:  socia@example.com  /  prova1234
+- socia:  socia@example.com  /  prova1234   (nessun ruolo, Partner dell'"Aperitivo di benvenuto")
+- account con un ruolo, tutti con password prova1234:
+    amministratore@example.com (Amministratore), giochi@example.com (Referente La Trama è Tratta),
+    accoglienza@example.com (Accoglienza)
 """
 import asyncio
 import os
@@ -107,12 +110,35 @@ async def carica_dati_di_esempio():
         "id": "mem-locale-1", "first_name": "Socia", "last_name": "Di Prova", "email": SOCIA_EMAIL,
         "tessera_number": "001", "joined_at": now, "completed": True,
     })
-    await db.users.insert_one({
-        "id": "user-locale-1", "email": SOCIA_EMAIL, "name": "Socia Di Prova",
-        "password_hash": _hash_password(SOCIA_PASSWORD), "bio": None, "has_avatar": False,
-        "created_at": now, "privacy_accepted": True, "privacy_version": core.PRIVACY_POLICY_VERSION,
-        "privacy_accepted_at": now,
-    })
+    def _account(n, email, nome, ruoli=()):
+        return {
+            "id": f"user-locale-{n}", "email": email, "name": nome, "roles": list(ruoli),
+            "password_hash": _hash_password(SOCIA_PASSWORD), "bio": None, "has_avatar": False,
+            "created_at": now, "privacy_accepted": True, "privacy_version": core.PRIVACY_POLICY_VERSION,
+            "privacy_accepted_at": now,
+        }
+    await db.users.insert_many([
+        _account(1, SOCIA_EMAIL, "Socia Di Prova"),
+        _account(2, "amministratore@example.com", "Anna Amministratrice", ["amministratore"]),
+        _account(3, "giochi@example.com", "Gino Giochi", ["referente_giochi"]),
+        _account(4, "accoglienza@example.com", "Alba Accoglienza", ["accoglienza"]),
+    ])
+    # La socia è Partner dell'aperitivo: lo trova nella scheda «Gestione» della sua area soci
+    await db.events.update_one({"id": "evt-locale-1"}, {"$set": {"partner": ["user-locale-1"]}})
+    # Qualche prenotazione da gestire
+    def _prenotazione(n, evento, nome, email, **campi):
+        doc = {"id": f"pren-locale-{n}", "event_id": evento, "name": nome, "email": email, "phone": "333 000 000" + str(n),
+               "num_persone": 1, "ospiti": [], "confirmed": False, "is_waitlist": False, "payment_completed": False,
+               "cancel_token": f"tok-locale-{n}", "created_at": now, "privacy_accepted": True}
+        doc.update(campi)
+        return doc
+    await db.event_signups.insert_many([
+        _prenotazione(1, "evt-locale-1", "Marco Bianchi", "marco@example.com", num_persone=2,
+                      ospiti=[{"nome": "Lucia", "cognome": "Bianchi"}]),
+        _prenotazione(2, "evt-locale-1", "Giulia Verdi", "giulia@example.com", confirmed=True),
+        _prenotazione(3, "evt-locale-2", "Paolo Neri", "paolo@example.com", message="Porto Carcassonne!"),
+        _prenotazione(4, "evt-locale-4", "Elena Russo", "elena@example.com", confirmed=True, payment_completed=True),
+    ])
     await db.books.insert_many([
         Book(title="Il barone rampante", author="Italo Calvino", status="in_lettura",
              reading_month="2027-01", in_biblioteca=True).model_dump(),
@@ -125,5 +151,6 @@ if __name__ == "__main__":
     asyncio.run(carica_dati_di_esempio())  # mongomock non è legato a un ciclo di eventi: i dati restano
     print(f"\n  Backend locale su http://localhost:{PORTA}  (database finto in memoria)")
     print(f"  Admin: {ADMIN_LOCALE}   Socia: {SOCIA_EMAIL} / {SOCIA_PASSWORD}")
+    print(f"  Con ruolo (password {SOCIA_PASSWORD}): amministratore@, giochi@, accoglienza@example.com")
     print(f"  Email salvate in {POSTA}\n")
     uvicorn.run(server.app, host="127.0.0.1", port=PORTA, log_level="info")

@@ -331,3 +331,13 @@ def test_modificare_l_evento_non_toglie_i_partner(client, db, admin_headers, acc
     r = client.put(f"/api/admin/events/{aperitivo['id']}", json={"title": "Aperitivo nuovo"}, headers=admin_headers)
     assert r.status_code == 200, r.text
     assert run(db.events.find_one({"id": aperitivo["id"]}))["partner"] == [amica]
+
+
+def test_cerca_partner_solo_per_chi_puo_nominare(client, account, due_serate):
+    giochi, aperitivo = due_serate
+    h, _ = account("giochi@example.com", ["referente_giochi"])
+    account("amica@example.com")
+    r = client.get(f"/api/admin/events/{giochi['id']}/partner/cerca", params={"q": "amica"}, headers=h)
+    assert [u["email"] for u in r.json()] == ["amica@example.com"]
+    assert client.get(f"/api/admin/events/{aperitivo['id']}/partner/cerca", params={"q": "amica"},
+                      headers=h).status_code == 403
