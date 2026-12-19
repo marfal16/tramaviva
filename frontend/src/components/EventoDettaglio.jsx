@@ -191,24 +191,27 @@ export const EventoDettaglio = () => {
       const signupId = res.data.id;
       rememberBooking(event.id, res.data.cancel_token);
 
-      if (form.metodo_pagamento === "elettronico") {
-        const amount = event.contributo > 0
-          ? event.contributo * numPersone
-          : parseFloat(donazioneVolontaria) || 0;
-        if (amount > 0) {
-          try {
-            toast.info("Generazione link di pagamento...");
-            const payRes = await axios.post(`${API}/payments/create-checkout`, {
-              amount,
-              email: form.email,
-              description: `${event.contributo_note || event.title} — ${form.name}`,
-              registration_id: signupId,
-            });
-            if (payRes.data.checkout_url) {
-              window.location.href = payRes.data.checkout_url;
-              return;
-            }
-          } catch {}
+      // Si paga con carta solo per i posti confermati: chi è in lista d'attesa paga quando si libera un posto.
+      // L'importo lo calcola il server (contributo × posti confermati + donazione volontaria).
+      const inListaAttesa = res.data?.is_waitlist && !res.data?.split;
+      if (form.metodo_pagamento === "elettronico" && !inListaAttesa) {
+        try {
+          toast.info("Generazione link di pagamento...");
+          const payRes = await axios.post(`${API}/payments/create-checkout`, { registration_id: signupId });
+          if (payRes.data.checkout_url) {
+            window.location.href = payRes.data.checkout_url;
+            return;
+          }
+        } catch (payErr) {
+          const payStatus = payErr?.response?.status;
+          const payDetail = payErr?.response?.data?.detail;
+          // 400: per questa prenotazione non c'è nulla da pagare online (es. contributo da versare in loco)
+          if (payStatus !== 400) {
+            toast.error(
+              `La prenotazione è salvata, ma il pagamento con carta non è partito${typeof payDetail === "string" ? `: ${payDetail}` : "."} Ti scriviamo noi per completarlo, oppure scrivici a tramavivaaps@gmail.com.`,
+              { duration: 12000 }
+            );
+          }
         }
       }
 

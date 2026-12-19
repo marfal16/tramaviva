@@ -6472,12 +6472,32 @@ const DONATION_STATUS_LABELS = {
   pending:   { label: "In attesa",  cls: "bg-tv-orange/15 text-tv-orange" },
   completed: { label: "Completata", cls: "bg-tv-mint/30 text-tv-green" },
   annullata: { label: "Annullata",  cls: "bg-tv-bordeaux/10 text-tv-bordeaux" },
+  non_pagata: { label: "Mai pagata", cls: "bg-tv-green-deep/5 text-tv-green-deep/50" },
 };
 
 const DonationsManager = ({ donations, eventSignups = [], token, onReload }) => {
   const authHeader = { headers: { Authorization: `Bearer ${token}` } };
   const [filter, setFilter] = useState("all");
   const [editNote, setEditNote] = useState({});
+  const [rechecking, setRechecking] = useState(false);
+
+  // Chiede a SumUp lo stato vero di tutti i pagamenti con carta non ancora confermati
+  const recheckSumup = async () => {
+    setRechecking(true);
+    try {
+      const { data } = await axios.post(`${API}/admin/payments/recheck`, {}, authHeader);
+      toast.success(
+        `Controllati ${data.controllati} pagamenti: ${data.pagati} risultano pagati, ${data.non_pagati} donazioni mai pagate.` +
+        (data.non_verificabili ? ` ${data.non_verificabili} non verificabili.` : ""),
+        { duration: 8000 }
+      );
+      onReload();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Ricontrollo su SumUp non riuscito");
+    } finally {
+      setRechecking(false);
+    }
+  };
 
   const setStatus = async (id, status) => {
     await axios.put(`${API}/admin/donations/${id}`, { status }, authHeader);
@@ -6537,7 +6557,9 @@ const DonationsManager = ({ donations, eventSignups = [], token, onReload }) => 
     ...evDonations,
   ].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
 
-  const filtered = filter === "all" ? allDonations : allDonations.filter(d => d.status === filter);
+  // "Mai pagata" = pagamento con carta iniziato e abbandonato: resta visibile solo nel suo filtro
+  const realDonations = allDonations.filter(d => d.status !== "non_pagata");
+  const filtered = filter === "all" ? realDonations : allDonations.filter(d => d.status === filter);
   const totalRaccolto = allDonations.filter(d => d.status === "completed").reduce((s, d) => s + (d.amount || 0), 0);
 
   return (
@@ -6545,8 +6567,8 @@ const DonationsManager = ({ donations, eventSignups = [], token, onReload }) => 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Totali", value: allDonations.length, cls: "text-tv-green-deep" },
-          { label: "In attesa", value: allDonations.filter(d => d.status === "pending").length, cls: "text-tv-orange" },
+          { label: "Totali", value: realDonations.length, cls: "text-tv-green-deep" },
+          { label: "In attesa", value: realDonations.filter(d => d.status === "pending").length, cls: "text-tv-orange" },
           { label: "Completate", value: allDonations.filter(d => d.status === "completed").length, cls: "text-tv-green" },
           { label: "Totale raccolto", value: `${totalRaccolto.toFixed(0)} €`, cls: "text-tv-bordeaux" },
         ].map(({ label, value, cls }) => (
@@ -6559,13 +6581,22 @@ const DonationsManager = ({ donations, eventSignups = [], token, onReload }) => 
 
       {/* Filtri */}
       <div className="flex gap-2 flex-wrap">
-        {[["all", "Tutte"], ["pending", "In attesa"], ["completed", "Completate"], ["annullata", "Annullate"]].map(([k, l]) => (
+        {[["all", "Tutte"], ["pending", "In attesa"], ["completed", "Completate"], ["annullata", "Annullate"],
+          ["non_pagata", `Mai pagate (${allDonations.filter(d => d.status === "non_pagata").length})`]].map(([k, l]) => (
           <button key={k} onClick={() => setFilter(k)}
             className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${filter === k ? "bg-tv-green-deep text-tv-cream" : "bg-white border border-tv-green-deep/15 text-tv-green-deep/60 hover:text-tv-green-deep"}`}>
             {l}
           </button>
         ))}
+        <button onClick={recheckSumup} disabled={rechecking}
+          className="ml-auto px-4 py-1.5 rounded-full text-xs font-bold bg-tv-mint/30 text-tv-green hover:bg-tv-mint/50 disabled:opacity-50 transition-colors">
+          {rechecking ? "Controllo in corso…" : "↻ Ricontrolla su SumUp"}
+        </button>
       </div>
+      <p className="-mt-3 text-xs text-tv-green-deep/50">
+        Il totale conta solo le donazioni completate. Le donazioni con carta lasciate a metà finiscono in "Mai pagate" dopo il ricontrollo
+        (pagamento fallito o non concluso entro 48 ore): non le contare.
+      </p>
 
       {/* Lista unificata */}
       {filtered.length === 0 ? (
@@ -6625,6 +6656,9 @@ const DonationsManager = ({ donations, eventSignups = [], token, onReload }) => 
                       className="flex-1 px-3 py-1.5 rounded-xl border border-tv-green-deep/15 text-sm text-tv-green-deep focus:outline-none focus:border-tv-green" />
                     <button onClick={() => saveNote(d._id)} className="px-3 py-1.5 bg-tv-green-deep text-tv-cream text-xs font-bold rounded-xl">Salva</button>
                   </div>
+                )}
+                {!isEvento && d.status === "pending" && d.metodo_pagamento === "sumup" && (
+                  <p className="mt-1 text-xs text-tv-orange">Pagamento con carta non ancora confermato da SumUp: usa "Ricontrolla su SumUp" prima di segnarla a mano.</p>
                 )}
                 {!isEvento && d.status === "pending" && d.metodo_pagamento === "bonifico" && (
                   <div className="mt-2 flex items-center gap-2 text-xs text-tv-green-deep/40">

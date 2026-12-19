@@ -283,18 +283,22 @@ export const IscrizioneExpanded = () => {
 
       if (form.metodo_pagamento === "elettronico") {
         toast.info("Generazione link di pagamento...");
-        const paymentResponse = await axios.post(`${API}/payments/create-checkout`, {
-          amount: 15.0,
-          email: form.email,
-          description: `Quota associativa Trama Viva APS - ${form.first_name} ${form.last_name}`,
-          registration_id: registrationId,
-        });
-        const checkoutUrl = paymentResponse.data.checkout_url;
-        if (checkoutUrl) {
-          toast.success("Reindirizzamento al pagamento...");
-          setForm(initialForm);
-          setTimeout(() => { window.location.href = checkoutUrl; }, 1500);
-          return;
+        try {
+          // La quota la stabilisce il server
+          const paymentResponse = await axios.post(`${API}/payments/create-checkout`, { registration_id: registrationId });
+          const checkoutUrl = paymentResponse.data.checkout_url;
+          if (checkoutUrl) {
+            toast.success("Reindirizzamento al pagamento...");
+            setForm(initialForm);
+            setTimeout(() => { window.location.href = checkoutUrl; }, 1500);
+            return;
+          }
+        } catch (payErr) {
+          const payDetail = payErr?.response?.data?.detail;
+          toast.error(
+            `La tua iscrizione è salvata, ma il pagamento con carta non è partito${typeof payDetail === "string" ? `: ${payDetail}` : "."} Puoi pagare la quota con bonifico o in sede, oppure scrivici a tramavivaaps@gmail.com.`,
+            { duration: 12000 }
+          );
         }
       }
 

@@ -343,12 +343,6 @@ class ImageUpload(BaseModel):
     image_data: Optional[str] = None
     source_url: Optional[str] = None
 
-class PaymentRequest(BaseModel):
-    amount: float
-    email: str
-    description: str
-    registration_id: Optional[str] = None
-
 class PaymentStatusUpdate(BaseModel):
     payment_completed: bool
 
@@ -1053,6 +1047,8 @@ async def create_event_signup(payload: EventSignupCreate):
         wait_data = payload.model_dump()
         wait_data["num_persone"] = waitlist_num
         wait_data["ospiti"] = waitlist_ospiti
+        # La donazione volontaria resta solo sulla parte confermata, altrimenti comparirebbe due volte
+        wait_data["donazione_volontaria"] = None
         wait_obj = EventSignup(**wait_data, is_waitlist=True)
         await db.event_signups.insert_one(_insert_doc(wait_obj))
 
@@ -1223,6 +1219,73 @@ async def create_registration(payload: RegistrationCreate):
         raise HTTPException(status_code=400, detail=str(e))
 
 # ========== ROUTES: PAYMENTS ==========
+# Tutti i pagamenti con carta passano da SumUp. Regole:
+# - l'importo lo calcola SEMPRE il server (quota, prezzo dell'evento, donazione salvata), mai il browser;
+# - un pagamento si segna "pagato" solo se SumUp conferma lo stato PAID del checkout;
+# - la conferma arriva sia al ritorno dell'utente sul sito (/payments/verify) sia dal webhook di SumUp
+#   (/payments/sumup-webhook), così vale anche se l'utente chiude la pagina dopo aver pagato.
+
+QUOTA_ASSOCIATIVA = 15.0
+EVENTO_PAGA_IN_LOCO = "Da versare direttamente alla struttura"
+SUMUP_CHECKOUTS_URL = "https://api.sumup.com/v0.1/checkouts"
+# Una donazione con carta iniziata e mai pagata dopo questo tempo si considera abbandonata
+SUMUP_ABBANDONO_ORE = 48
+
+class SumUpError(Exception):
+    """Errore nel creare un pagamento su SumUp: il messaggio è già adatto all'utente."""
+
+def _sumup_configured() -> bool:
+    return bool(os.environ.get("SUMUP_API_KEY") and os.environ.get("SUMUP_MERCHANT_CODE"))
+
+def _sumup_webhook_url(request: Optional[Request]) -> Optional[str]:
+    """Indirizzo pubblico a cui SumUp notifica i cambi di stato (solo https: SumUp non accetta altro)."""
+    base = (os.environ.get("PUBLIC_API_URL") or (str(request.base_url) if request else "")).rstrip("/")
+    if not base.startswith("https://"):
+        return None
+    return f"{base}/api/payments/sumup-webhook"
+
+async def _sumup_create_checkout(
+    amount: float, reference: str, description: str, redirect_url: str, request: Optional[Request] = None
+) -> dict:
+    """Crea un checkout SumUp e restituisce {id, checkout_url}. Solleva SumUpError se non è possibile."""
+    if not _sumup_configured():
+        logger.error("SumUp non configurato: mancano SUMUP_API_KEY o SUMUP_MERCHANT_CODE")
+        raise SumUpError("Il pagamento con carta non è disponibile in questo momento.")
+    amount = round(float(amount or 0), 2)
+    if amount <= 0:
+        raise SumUpError("Importo da pagare non valido.")
+    checkout_data = {
+        "merchant_code": os.environ["SUMUP_MERCHANT_CODE"],
+        "amount": amount,
+        "currency": "EUR",
+        "checkout_reference": reference[:90],
+        "description": description[:250],
+        "redirect_url": redirect_url,
+        "hosted_checkout": {"enabled": True},
+    }
+    webhook = _sumup_webhook_url(request)
+    if webhook:
+        checkout_data["return_url"] = webhook
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client_http:
+            r = await client_http.post(
+                SUMUP_CHECKOUTS_URL,
+                json=checkout_data,
+                headers={"Authorization": f"Bearer {os.environ['SUMUP_API_KEY']}", "Content-Type": "application/json"},
+            )
+    except Exception as exc:
+        logger.error(f"SumUp non raggiungibile ({reference}): {exc}")
+        raise SumUpError("Il servizio di pagamento non risponde. Riprova tra qualche minuto.")
+    if r.status_code not in (200, 201):
+        logger.error(f"SumUp ha rifiutato il checkout {reference} ({amount} €): HTTP {r.status_code} {r.text[:500]}")
+        raise SumUpError("Il servizio di pagamento ha rifiutato la richiesta. Riprova o scegli il bonifico.")
+    rj = r.json()
+    if not rj.get("id") or not rj.get("hosted_checkout_url"):
+        logger.error(f"Risposta SumUp senza link di pagamento ({reference}): {str(rj)[:500]}")
+        raise SumUpError("Il servizio di pagamento non ha restituito il link. Riprova tra qualche minuto.")
+    logger.info(f"Checkout SumUp creato: {reference} {amount} € -> {rj['id']}")
+    return {"id": rj["id"], "checkout_url": rj["hosted_checkout_url"], "amount": amount}
+
 async def _sumup_checkout_status(checkout_id: Optional[str]) -> Optional[str]:
     """Stato reale di un checkout SumUp (PENDING/PAID/FAILED/EXPIRED), None se non verificabile."""
     api_key = os.environ.get("SUMUP_API_KEY")
@@ -1231,16 +1294,80 @@ async def _sumup_checkout_status(checkout_id: Optional[str]) -> Optional[str]:
     try:
         async with httpx.AsyncClient(timeout=10.0) as client_http:
             r = await client_http.get(
-                f"https://api.sumup.com/v0.1/checkouts/{checkout_id}",
+                f"{SUMUP_CHECKOUTS_URL}/{checkout_id}",
                 headers={"Authorization": f"Bearer {api_key}"},
             )
         if r.status_code != 200:
-            logger.warning(f"SumUp checkout lookup {checkout_id}: HTTP {r.status_code}")
+            logger.warning(f"SumUp checkout lookup {checkout_id}: HTTP {r.status_code} {r.text[:300]}")
             return None
         return (r.json().get("status") or "").upper() or None
     except Exception as exc:
         logger.warning(f"SumUp checkout lookup error: {exc}")
         return None
+
+def _event_payment_amount(event_doc: dict, signup: dict) -> float:
+    """Quanto va pagato con carta per una prenotazione: contributo × persone confermate + donazione volontaria."""
+    total = 0.0
+    contributo = float(event_doc.get("contributo") or 0)
+    if contributo > 0 and event_doc.get("contributo_note") != EVENTO_PAGA_IN_LOCO:
+        total += contributo * (signup.get("num_persone") or 1)
+    donazione = float(signup.get("donazione_volontaria") or 0)
+    if donazione > 0:
+        total += donazione
+    return round(total, 2)
+
+_PAYMENT_COLLECTIONS = (
+    ("registration", "registrations"),
+    ("event_signup", "event_signups"),
+    ("donation", "donations"),
+)
+
+async def _find_payment_ref(field: str, value: str):
+    """Cerca il documento che corrisponde a un pagamento (per id o per sumup_checkout_id)."""
+    for kind, name in _PAYMENT_COLLECTIONS:
+        coll = db[name]
+        d = await coll.find_one({field: value}, {"_id": 0, "pdf_base64": 0})
+        if d:
+            return kind, d, coll
+    return None, None, None
+
+async def _mark_paid(kind: str, doc: dict, coll, background_tasks: Optional[BackgroundTasks]) -> bool:
+    """Segna come pagato un documento già verificato su SumUp. True se è cambiato qualcosa."""
+    ref_id = doc["id"]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if kind == "donation":
+        res = await coll.update_one(
+            {"id": ref_id, "status": {"$in": ["pending", "non_pagata"]}},
+            {"$set": {"status": "completed", "payment_completed_at": now_iso}},
+        )
+        if res.modified_count:
+            args = (doc.get("email", ""), doc.get("first_name", ""), doc.get("amount"))
+            if background_tasks is not None:
+                background_tasks.add_task(EmailService().send_donation_thank_you, *args)
+            else:
+                try:
+                    await EmailService().send_donation_thank_you(*args)
+                except Exception as e:
+                    logger.warning(f"Email di ringraziamento non inviata ({ref_id}): {e}")
+        changed = bool(res.modified_count)
+    else:
+        res = await coll.update_one(
+            {"id": ref_id, "payment_completed": {"$ne": True}},
+            {"$set": {"payment_completed": True, "payment_completed_at": now_iso}},
+        )
+        if kind == "registration":
+            await coll.update_one({"id": ref_id, "status": "pending"}, {"$set": {"status": "completed"}})
+        changed = bool(res.modified_count)
+    if changed:
+        logger.info(f"Pagamento confermato da SumUp: {kind} {ref_id}")
+    return changed
+
+async def _check_and_mark(kind: str, doc: dict, coll, background_tasks: Optional[BackgroundTasks]) -> Optional[str]:
+    """Chiede a SumUp lo stato del checkout del documento e, se PAID, lo segna pagato. Restituisce lo stato."""
+    status = await _sumup_checkout_status(doc.get("sumup_checkout_id"))
+    if status == "PAID":
+        await _mark_paid(kind, doc, coll, background_tasks)
+    return status
 
 class PaymentVerifyRequest(BaseModel):
     ref_id: str
@@ -1248,115 +1375,91 @@ class PaymentVerifyRequest(BaseModel):
 @api_router.post("/payments/verify")
 async def verify_payment(payload: PaymentVerifyRequest, background_tasks: BackgroundTasks):
     """Al ritorno da SumUp: segna come pagato SOLO se SumUp conferma lo stato PAID del checkout."""
-    ref_id = payload.ref_id
-    kind, doc, coll = None, None, None
-    for k, c in (("registration", db.registrations), ("event_signup", db.event_signups), ("donation", db.donations)):
-        d = await c.find_one({"id": ref_id}, {"_id": 0})
-        if d:
-            kind, doc, coll = k, d, c
-            break
+    kind, doc, coll = await _find_payment_ref("id", payload.ref_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Riferimento pagamento non trovato")
-
-    status = await _sumup_checkout_status(doc.get("sumup_checkout_id"))
+    already = doc.get("status") == "completed" if kind == "donation" else bool(doc.get("payment_completed"))
+    if already and doc.get("sumup_checkout_id"):
+        return {"paid": True, "kind": kind, "status": "PAID"}
+    status = await _check_and_mark(kind, doc, coll, background_tasks)
     if status != "PAID":
         return {"paid": False, "kind": kind, "status": status or "UNKNOWN"}
-
-    now_iso = datetime.now(timezone.utc).isoformat()
-    if kind == "registration":
-        await coll.update_one({"id": ref_id}, {"$set": {"payment_completed": True, "payment_completed_at": now_iso}})
-        await coll.update_one({"id": ref_id, "status": "pending"}, {"$set": {"status": "completed"}})
-    elif kind == "event_signup":
-        await coll.update_one({"id": ref_id}, {"$set": {"payment_completed": True, "payment_completed_at": now_iso}})
-    else:
-        res = await coll.update_one(
-            {"id": ref_id, "status": "pending"},
-            {"$set": {"status": "completed", "payment_completed_at": now_iso}},
-        )
-        if res.modified_count:
-            background_tasks.add_task(
-                EmailService().send_donation_thank_you,
-                doc.get("email", ""),
-                doc.get("first_name", ""),
-                doc.get("amount"),
-            )
-    logger.info(f"Pagamento verificato su SumUp: {kind} {ref_id}")
     return {"paid": True, "kind": kind, "status": "PAID"}
 
-@api_router.post("/payments/create-checkout")
-async def create_sumup_checkout(payload: PaymentRequest):
-    api_key = os.environ.get("SUMUP_API_KEY")
-    merchant_code = os.environ.get("SUMUP_MERCHANT_CODE")
-    
-    if not api_key or not merchant_code:
-        logger.warning("SumUp not configured, returning test checkout")
-        return {
-            "id": "test-checkout-" + str(uuid.uuid4())[:8],
-            "status": "PENDING",
-            "checkout_url": "https://www.tramavivaaps.com"
-        }
+@api_router.post("/payments/sumup-webhook")
+async def sumup_webhook(request: Request):
+    """Notifica di SumUp a ogni cambio di stato di un checkout.
 
-    formatted_amount = round(payload.amount, 2)
-    checkout_reference = f"tv-{str(uuid.uuid4())[:8]}"
+    Il contenuto della notifica non è firmato, quindi non ci si fida: si usa solo l'id del checkout
+    e si chiede a SumUp lo stato reale prima di segnare qualcosa come pagato.
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    checkout_id = str((body or {}).get("id") or "")
+    if not checkout_id:
+        return {"ok": True}
+    kind, doc, coll = await _find_payment_ref("sumup_checkout_id", checkout_id)
+    if not doc:
+        logger.warning(f"Webhook SumUp per un checkout sconosciuto: {checkout_id}")
+        return {"ok": True}
+    status = await _check_and_mark(kind, doc, coll, None)
+    logger.info(f"Webhook SumUp: {kind} {doc.get('id')} stato {status}")
+    return {"ok": True}
+
+class PaymentRequest(BaseModel):
+    # L'importo e la descrizione li decide il server: i campi restano per compatibilità con le pagine già aperte.
+    registration_id: str
+    amount: Optional[float] = None
+    email: Optional[str] = None
+    description: Optional[str] = None
+
+@api_router.post("/payments/create-checkout")
+async def create_sumup_checkout(payload: PaymentRequest, request: Request):
+    """Crea il pagamento con carta per un tesseramento o una prenotazione già salvati."""
+    kind, doc, coll = await _find_payment_ref("id", payload.registration_id)
+    if not doc or kind == "donation":
+        raise HTTPException(status_code=404, detail="Richiesta da pagare non trovata.")
+    if doc.get("payment_completed"):
+        raise HTTPException(status_code=409, detail="Questo pagamento risulta già completato.")
+
+    if kind == "registration":
+        amount = QUOTA_ASSOCIATIVA
+        description = f"Quota associativa Trama Viva APS - {doc.get('first_name', '')} {doc.get('last_name', '')}".strip()
+    else:
+        if doc.get("is_waitlist"):
+            raise HTTPException(
+                status_code=409,
+                detail="Sei in lista d'attesa: pagherai solo quando si libera un posto per te.",
+            )
+        event_doc = await db.events.find_one({"id": doc.get("event_id")}, {"_id": 0})
+        if not event_doc:
+            raise HTTPException(status_code=404, detail="Evento non trovato.")
+        amount = _event_payment_amount(event_doc, doc)
+        if amount <= 0:
+            raise HTTPException(status_code=400, detail="Per questa prenotazione non c'è nulla da pagare online.")
+        description = f"{event_doc.get('contributo_note') or event_doc.get('title') or doc.get('event_title', '')} — {doc.get('name', '')}"
+
+    if payload.amount is not None and abs(round(payload.amount, 2) - amount) >= 0.01:
+        logger.warning(f"Importo dal browser diverso da quello calcolato ({kind} {doc['id']}): {payload.amount} invece di {amount}")
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client_http:
-            url = "https://api.sumup.com/v0.1/checkouts"
-            headers = {
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json"
-            }
-            redirect_base = "https://www.tramavivaaps.com"
-            redirect_url = (
-                f"{redirect_base}/?paid={payload.registration_id}"
-                if payload.registration_id
-                else redirect_base
-            )
-            checkout_data = {
-                "merchant_code": merchant_code,
-                "amount": formatted_amount,
-                "currency": "EUR",
-                "checkout_reference": checkout_reference,
-                "description": payload.description,
-                "redirect_url": redirect_url,
-                "hosted_checkout": {
-                    "enabled": True
-                }
-            }
+        checkout = await _sumup_create_checkout(
+            amount=amount,
+            reference=f"{'tes' if kind == 'registration' else 'evt'}-{doc['id']}-{uuid.uuid4().hex[:6]}",
+            description=description,
+            redirect_url=f"{FRONTEND_URL}/?paid={doc['id']}",
+            request=request,
+        )
+    except SumUpError as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
-            response = await client_http.post(url, json=checkout_data, headers=headers)
-            
-            if response.status_code not in [200, 201]:
-                logger.warning(f"SumUp API error: {response.status_code}")
-                return {
-                    "id": "test-checkout-" + str(uuid.uuid4())[:8],
-                    "status": "PENDING",
-                    "checkout_url": "https://www.tramavivaaps.com"
-                }
-            
-            res_json = response.json()
-            checkout_id = res_json.get("id")
-            if payload.registration_id and checkout_id:
-                for coll in (db.registrations, db.event_signups):
-                    res = await coll.update_one(
-                        {"id": payload.registration_id},
-                        {"$set": {"sumup_checkout_id": checkout_id}},
-                    )
-                    if res.matched_count:
-                        break
-            return {
-                "id": checkout_id,
-                "status": res_json.get("status"),
-                "checkout_url": res_json.get("hosted_checkout_url")
-            }
-            
-    except Exception as exc:
-        logger.warning(f"SumUp error: {exc}")
-        return {
-            "id": "test-checkout-" + str(uuid.uuid4())[:8],
-            "status": "PENDING",
-            "checkout_url": "https://www.tramavivaaps.com"
-        }
+    await coll.update_one(
+        {"id": doc["id"]},
+        {"$set": {"sumup_checkout_id": checkout["id"], "importo_pagamento": checkout["amount"]}},
+    )
+    return {"id": checkout["id"], "status": "PENDING", "checkout_url": checkout["checkout_url"], "amount": checkout["amount"]}
 
 # ========== ADMIN AUTH ==========
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "admin123")
@@ -1440,45 +1543,37 @@ def require_admin(authorization: Optional[str] = Header(default=None)):
 # ========== ROUTES: DONATIONS ==========
 
 @api_router.post("/donations", dependencies=[Depends(verify_recaptcha("donation"))])
-async def create_donation(payload: DonationCreate):
+async def create_donation(payload: DonationCreate, request: Request):
     _stamp_privacy(payload)
+    if payload.amount is not None and payload.amount <= 0:
+        raise HTTPException(status_code=400, detail="Inserisci un importo valido.")
+    if payload.metodo_pagamento == "sumup" and not payload.amount:
+        raise HTTPException(status_code=400, detail="Per donare con carta indica un importo.")
     try:
         donation = Donation(**payload.model_dump())
+        if donation.amount is not None:
+            donation.amount = round(donation.amount, 2)
         checkout_url = None
 
         if donation.metodo_pagamento == "sumup":
-            api_key = os.environ.get("SUMUP_API_KEY")
-            merchant_code = os.environ.get("SUMUP_MERCHANT_CODE")
-            amount = donation.amount or 10.0
-            if api_key and merchant_code:
-                try:
-                    async with httpx.AsyncClient(timeout=10.0) as client_http:
-                        redirect_url = f"{FRONTEND_URL}/donazioni?grazie={donation.id}"
-                        checkout_data = {
-                            "merchant_code": merchant_code,
-                            "amount": round(amount, 2),
-                            "currency": "EUR",
-                            "checkout_reference": f"don-{donation.id[:8]}",
-                            "description": f"Donazione Trama Viva - {donation.first_name} {donation.last_name}",
-                            "redirect_url": redirect_url,
-                            "hosted_checkout": {"enabled": True},
-                        }
-                        r = await client_http.post(
-                            "https://api.sumup.com/v0.1/checkouts",
-                            json=checkout_data,
-                            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                        )
-                        if r.status_code in (200, 201):
-                            rj = r.json()
-                            checkout_url = rj.get("hosted_checkout_url")
-                            donation.sumup_checkout_id = rj.get("id")
-                except Exception as e:
-                    logger.warning(f"SumUp donation checkout error: {e}")
-            if not checkout_url:
-                checkout_url = f"{FRONTEND_URL}/donazioni?grazie={donation.id}"
+            # Se SumUp non crea il pagamento la donazione NON viene salvata: niente donazioni fantasma in admin
+            try:
+                checkout = await _sumup_create_checkout(
+                    amount=donation.amount,
+                    reference=f"don-{donation.id}",
+                    description=f"Donazione Trama Viva - {donation.first_name} {donation.last_name}",
+                    redirect_url=f"{FRONTEND_URL}/donazioni?grazie={donation.id}",
+                    request=request,
+                )
+            except SumUpError as e:
+                raise HTTPException(status_code=502, detail=str(e))
+            checkout_url = checkout["checkout_url"]
+            donation.sumup_checkout_id = checkout["id"]
 
         await db.donations.insert_one(donation.model_dump())
         return {"id": donation.id, "checkout_url": checkout_url}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Errore creazione donazione: {e}")
         raise HTTPException(status_code=400, detail=str(e))
@@ -3376,6 +3471,57 @@ async def update_donation(donation_id: str, data: dict, background_tasks: Backgr
     return {"ok": True}
 
 
+def _as_utc(value) -> Optional[datetime]:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str):
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
+
+
+@api_router.post("/admin/payments/recheck", dependencies=[Depends(require_admin)])
+async def admin_recheck_payments(background_tasks: BackgroundTasks):
+    """Ricontrolla su SumUp tutti i pagamenti con carta non ancora confermati.
+
+    - pagati su SumUp → segnati come pagati (le donazioni ricevono anche l'email di ringraziamento);
+    - donazioni con pagamento fallito, scaduto o mai concluso dopo SUMUP_ABBANDONO_ORE → "non_pagata".
+    """
+    if not _sumup_configured():
+        raise HTTPException(status_code=400, detail="SumUp non è configurato sul server.")
+    soglia = datetime.now(timezone.utc) - timedelta(hours=SUMUP_ABBANDONO_ORE)
+    out = {"controllati": 0, "pagati": 0, "non_pagati": 0, "non_verificabili": 0}
+    queries = {
+        "registration": {"payment_completed": {"$ne": True}},
+        "event_signup": {"payment_completed": {"$ne": True}},
+        "donation": {"status": "pending"},
+    }
+    for kind, name in _PAYMENT_COLLECTIONS:
+        coll = db[name]
+        q = {**queries[kind], "sumup_checkout_id": {"$nin": [None, ""]}}
+        docs = await coll.find(q, {"_id": 0, "pdf_base64": 0}).sort("created_at", -1).to_list(300)
+        for doc in docs:
+            out["controllati"] += 1
+            status = await _check_and_mark(kind, doc, coll, background_tasks)
+            if status == "PAID":
+                out["pagati"] += 1
+            elif status is None:
+                out["non_verificabili"] += 1
+            elif kind == "donation":
+                created = _as_utc(doc.get("created_at"))
+                if status in ("FAILED", "EXPIRED") or (created and created < soglia):
+                    await coll.update_one(
+                        {"id": doc["id"], "status": "pending"},
+                        {"$set": {"status": "non_pagata", "sumup_status": status}},
+                    )
+                    out["non_pagati"] += 1
+    logger.info(f"Ricontrollo pagamenti SumUp: {out}")
+    return out
+
+
 @api_router.delete("/admin/donations/{donation_id}", dependencies=[Depends(require_admin)])
 async def delete_donation(donation_id: str):
     await db.donations.delete_one({"id": donation_id})
@@ -4412,9 +4558,10 @@ async def admin_delete(collection: str, doc_id: str):
         signup = await db.event_signups.find_one({"id": doc_id})
         if signup:
             if signup.get("confirmed") is True:
+                # Restituisce tutti i posti della prenotazione (persona principale + accompagnatori)
                 await db.events.update_one(
                     {"id": signup["event_id"]},
-                    {"$inc": {"spots": 1}}
+                    {"$inc": {"spots": signup.get("num_persone") or 1}}
                 )
             # Non inviare email di cancellazione per le voci in lista di attesa
             if signup.get("email") and not signup.get("is_waitlist"):
@@ -4935,6 +5082,8 @@ async def promote_from_waitlist(signup_id: str):
         logger.warning(f"Email promozione lista attesa non inviata: {e}")
     return {"ok": True, "spots_remaining": event["spots"] - num_persone}
 
+# ATTENZIONE: questa rotta non viene mai raggiunta. DELETE /admin/event-signups/{id} è preso prima dalla
+# rotta generica /admin/{collection}/{doc_id} (più in alto), che restituisce i posti e manda l'email di cancellazione.
 @api_router.delete("/admin/event-signups/{signup_id}", dependencies=[Depends(require_admin)])
 async def admin_delete_event_signup(signup_id: str):
     signup = await db.event_signups.find_one({"id": signup_id}, {"_id": 0})

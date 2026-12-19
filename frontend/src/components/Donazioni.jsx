@@ -107,7 +107,12 @@ const DonationForm = ({ onSuccess }) => {
       }
     } catch (err) {
       console.error("Donation error:", err);
-      toast.error(antiSpamMessage(err) || "Qualcosa è andato storto. Riprova o scrivici a tramavivaaps@gmail.com");
+      toast.error(
+        antiSpamMessage(err)
+          || (typeof err.detail === "string" ? `${err.detail} Se il problema continua scrivici a tramavivaaps@gmail.com` : null)
+          || "Qualcosa è andato storto. Riprova o scrivici a tramavivaaps@gmail.com",
+        { duration: 10000 }
+      );
     } finally {
       setLoading(false);
     }

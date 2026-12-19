@@ -115,6 +115,7 @@ git push
    | `DB_NAME` | `tramaviva` |
    | `ADMIN_TOKEN` | una password forte (es. `tramaviva-admin-2026!`) |
    | `CORS_ORIGINS` | per ora `*` — lo aggiorniamo dopo |
+   | `PUBLIC_API_URL` | l'indirizzo pubblico del backend, es. `https://tramaviva-api.vercel.app` (deve iniziare con `https://`): SumUp ci manda lì la conferma di ogni pagamento con carta, anche se l'utente chiude la pagina |
 6. Click **Deploy**. Attendi 2-3 minuti.
 
 ### 3.2 Verifica il backend

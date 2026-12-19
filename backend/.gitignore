@@ -1,1 +1,4 @@
 .vercel
+
+# Ambiente Python locale per i test
+.venv/
