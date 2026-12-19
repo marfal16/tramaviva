@@ -4,6 +4,7 @@ import base64
 import pytest
 
 import server
+from routes import pagamenti
 from helpers import registration_payload, run, signup_payload
 
 
@@ -59,7 +60,7 @@ def test_quota_l_importo_lo_decide_il_server(client, db, sumup):
     # Il browser prova a pagare 1 euro invece di 15
     r = client.post("/api/payments/create-checkout", json={"registration_id": reg_id, "amount": 1})
     assert r.status_code == 200, r.text
-    assert r.json()["amount"] == server.QUOTA_ASSOCIATIVA == 15.0
+    assert r.json()["amount"] == pagamenti.QUOTA_ASSOCIATIVA == 15.0
     assert sumup.created[0]["amount"] == 15.0
     assert run(db.registrations.find_one({"id": reg_id}))["sumup_checkout_id"] == r.json()["id"]
 
@@ -141,7 +142,7 @@ def test_evento_importo_contributo_per_persone_piu_donazione(client, sumup, make
 
 
 def test_evento_da_pagare_in_loco_non_si_paga_online(client, make_event):
-    ev = make_event(contributo=10.0, contributo_note=server.EVENTO_PAGA_IN_LOCO)
+    ev = make_event(contributo=10.0, contributo_note=pagamenti.EVENTO_PAGA_IN_LOCO)
     s = _signup(client, ev)
     assert client.post("/api/payments/create-checkout", json={"registration_id": s["id"]}).status_code == 400
 

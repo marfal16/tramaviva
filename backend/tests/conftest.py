@@ -40,6 +40,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 from mongomock_motor import AsyncMongoMockClient  # noqa: E402
 
 import server  # noqa: E402
+import core  # noqa: E402
+import auth  # noqa: E402
+from routes import pagamenti  # noqa: E402
 import email_service  # noqa: E402
 from helpers import run  # noqa: E402
 
@@ -50,7 +53,7 @@ ADMIN_TOKEN = _TEST_ENV["ADMIN_TOKEN"]
 def db(monkeypatch):
     """Database finto e vuoto, al posto di quello vero, per un singolo test."""
     fake = AsyncMongoMockClient()["tramaviva_test"]
-    monkeypatch.setattr(server, "db", fake)
+    monkeypatch.setattr(core.db, "_target", fake)
     return fake
 
 
@@ -82,7 +85,7 @@ class FakeSumUp:
     async def create(self, amount, reference, description, redirect_url, request=None):
         if self.fail_next:
             self.fail_next = False
-            raise server.SumUpError("Pagamento con carta non disponibile in questo momento.")
+            raise pagamenti.SumUpError("Pagamento con carta non disponibile in questo momento.")
         checkout_id = f"chk-{len(self.created) + 1}"
         self.created.append({
             "id": checkout_id, "amount": amount, "reference": reference,
@@ -98,8 +101,8 @@ class FakeSumUp:
 @pytest.fixture
 def sumup(monkeypatch):
     fake = FakeSumUp()
-    monkeypatch.setattr(server, "_sumup_create_checkout", fake.create)
-    monkeypatch.setattr(server, "_sumup_checkout_status", fake.checkout_status)
+    monkeypatch.setattr(pagamenti, "_sumup_create_checkout", fake.create)
+    monkeypatch.setattr(pagamenti, "_sumup_checkout_status", fake.checkout_status)
     return fake
 
 
