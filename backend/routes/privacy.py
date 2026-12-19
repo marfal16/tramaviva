@@ -5,13 +5,13 @@ import hmac
 from fastapi import APIRouter, HTTPException, Depends, Header
 from typing import Optional
 from datetime import datetime, timezone, timedelta
-from auth import require_admin
+from auth import richiede
 from core import db, logger
 
 router = APIRouter(prefix="/api")
 
 
-@router.get("/admin/consents", dependencies=[Depends(require_admin)])
+@router.get("/admin/consents", dependencies=[Depends(richiede("privacy.gestisci"))])
 async def admin_list_consents(limit: int = 200):
     """Registro delle scelte cookie, dalla più recente."""
     limit = max(1, min(limit, 1000))
@@ -146,7 +146,7 @@ async def _retention_run(apply: bool, trigger: str = "preview") -> dict:
         logger.info(f"Conservazione dati ({trigger}): " + ", ".join(f"{k}={v['count']}" for k, v in items.items()))
     return report
 
-@router.get("/admin/retention", dependencies=[Depends(require_admin)])
+@router.get("/admin/retention", dependencies=[Depends(richiede("privacy.gestisci"))])
 async def admin_retention_preview():
     """Anteprima: cosa verrebbe cancellato adesso, ultime esecuzioni e stato della pianificazione automatica."""
     report = await _retention_run(apply=False)
@@ -156,7 +156,7 @@ async def admin_retention_preview():
     report["days"] = RETENTION_DAYS
     return report
 
-@router.post("/admin/retention/run", dependencies=[Depends(require_admin)])
+@router.post("/admin/retention/run", dependencies=[Depends(richiede("privacy.gestisci"))])
 async def admin_retention_run():
     """Esegue subito la cancellazione dei dati scaduti."""
     return await _retention_run(apply=True, trigger="admin")

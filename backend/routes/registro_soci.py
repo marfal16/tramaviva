@@ -7,14 +7,14 @@ from typing import Optional
 from datetime import datetime, timezone
 from pdf_service import PDFService
 from email_service import EmailService
-from auth import require_admin
+from auth import richiede
 from core import db, logger
 from schemas import Member, MemberCreate, MemberUpdate, PaymentStatusUpdate
 
 router = APIRouter(prefix="/api")
 
 
-@router.get("/admin/memberships", dependencies=[Depends(require_admin)])
+@router.get("/admin/memberships", dependencies=[Depends(richiede("soci.leggi", "soci.gestisci"))])
 async def admin_memberships():
     docs = await db.memberships.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     member_emails = await _get_member_emails()
@@ -35,7 +35,7 @@ class AdminRegistrationCreate(BaseModel):
     cap: Optional[str] = ""
     note: Optional[str] = None
 
-@router.post("/admin/registrations", dependencies=[Depends(require_admin)])
+@router.post("/admin/registrations", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_create_registration(payload: AdminRegistrationCreate):
     reg = {
         "id": str(uuid.uuid4()),
@@ -66,7 +66,7 @@ async def admin_create_registration(payload: AdminRegistrationCreate):
     reg.pop("_id", None)
     return reg
 
-@router.get("/admin/registrations", dependencies=[Depends(require_admin)])
+@router.get("/admin/registrations", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_get_registrations():
     docs = await db.registrations.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     member_emails = await _get_member_emails()
@@ -78,7 +78,7 @@ async def admin_get_registrations():
 class TesseraAssign(BaseModel):
     tessera_number: str
 
-@router.patch("/admin/registrations/{registration_id}/tessera", dependencies=[Depends(require_admin)])
+@router.patch("/admin/registrations/{registration_id}/tessera", dependencies=[Depends(richiede("soci.gestisci"))])
 async def assign_registration_tessera(registration_id: str, payload: TesseraAssign):
     num = payload.tessera_number.strip()
     reg = await db.registrations.find_one({"id": registration_id}, {"_id": 0, "email": 1})
@@ -109,7 +109,7 @@ async def _set_tessera_everywhere(email: Optional[str], num: Optional[str]) -> d
     )
     return {"members": m.matched_count, "registrations": r.matched_count}
 
-@router.post("/admin/members/sync-tessere", dependencies=[Depends(require_admin)])
+@router.post("/admin/members/sync-tessere", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_sync_tessere():
     """Riallinea i numeri tessera già salvati in modo incoerente: la tessera del socio (members) prevale, se manca si prende da registrations."""
     members = await db.members.find({}, {"_id": 0}).to_list(10000)
@@ -143,7 +143,7 @@ async def admin_sync_tessere():
         registrations_fixed += res.modified_count
     return {"members_fixed": members_fixed, "registrations_fixed": registrations_fixed, "conflicts": conflicts}
 
-@router.patch("/admin/registrations/{registration_id}/payment-status", dependencies=[Depends(require_admin)])
+@router.patch("/admin/registrations/{registration_id}/payment-status", dependencies=[Depends(richiede("soci.gestisci", "pagamenti.gestisci"))])
 async def admin_update_payment_status(registration_id: str, payload: PaymentStatusUpdate):
     res = await db.registrations.update_one(
         {"id": registration_id},
@@ -154,7 +154,7 @@ async def admin_update_payment_status(registration_id: str, payload: PaymentStat
     return {"ok": True}
 
 # AGGIUNTO: Endpoint fondamentale per scaricare il PDF compilato dall'Admin
-@router.get("/admin/registrations/{registration_id}/pdf", dependencies=[Depends(require_admin)])
+@router.get("/admin/registrations/{registration_id}/pdf", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_download_pdf(registration_id: str):
     try:
         registration = await db.registrations.find_one(
@@ -187,7 +187,7 @@ async def admin_download_pdf(registration_id: str):
         logger.error(f"Errore nel download PDF: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
-@router.post("/admin/registrations/{registration_id}/resend-confirmation", dependencies=[Depends(require_admin)])
+@router.post("/admin/registrations/{registration_id}/resend-confirmation", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_resend_confirmation(registration_id: str):
     try:
         reg = await db.registrations.find_one({"id": registration_id}, {"_id": 0})
@@ -229,7 +229,7 @@ async def _wipe_registration(reg: dict):
     await db.registrations.replace_one({"id": reg["id"]}, cleaned)
 
 # AGGIUNTO: Endpoint per approvare ufficialmente e tesserare l'utente inserendolo in "members"
-@router.post("/admin/registrations/{registration_id}/approve", dependencies=[Depends(require_admin)])
+@router.post("/admin/registrations/{registration_id}/approve", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_approve_registration(registration_id: str):
     try:
         registration = await db.registrations.find_one({"id": registration_id}, {"_id": 0})
@@ -316,7 +316,7 @@ def _member_record(m: Optional[dict], r: Optional[dict]) -> dict:
 def _reg_rank(r: dict):
     return (0 if r.get("status") == "archived" else 1, 1 if r.get("status") == "approved" else 0, str(r.get("created_at") or ""))
 
-@router.get("/admin/members/{member_id}/record", dependencies=[Depends(require_admin)])
+@router.get("/admin/members/{member_id}/record", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_member_record(member_id: str):
     """Tutti i dati di un socio (anagrafica + modulo di iscrizione, se non ancora cancellato) per copiarli nel proprio Excel."""
     m = await db.members.find_one({"id": member_id}, {"_id": 0})
@@ -357,7 +357,7 @@ async def _migrate_archived_registrations():
             )
         await db.registrations.update_one({"id": reg["id"]}, {"$set": {"completed_migrated": True}})
 
-@router.get("/admin/members", dependencies=[Depends(require_admin)])
+@router.get("/admin/members", dependencies=[Depends(richiede("soci.leggi", "soci.gestisci"))])
 async def admin_get_members():
     try:
         await _migrate_archived_registrations()
@@ -380,7 +380,7 @@ class ChecklistUpdate(BaseModel):
     stampato: Optional[bool] = None
     modulo_firmato: Optional[bool] = None
 
-@router.patch("/admin/members/{member_id}/checklist", dependencies=[Depends(require_admin)])
+@router.patch("/admin/members/{member_id}/checklist", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_update_member_checklist(member_id: str, payload: ChecklistUpdate):
     changes = {k: v for k, v in payload.model_dump().items() if v is not None}
     if not changes:
@@ -396,7 +396,7 @@ async def admin_update_member_checklist(member_id: str, payload: ChecklistUpdate
 class CompleteMember(BaseModel):
     confirm_no_registration: bool = False
 
-@router.post("/admin/members/{member_id}/complete", dependencies=[Depends(require_admin)])
+@router.post("/admin/members/{member_id}/complete", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_complete_member(member_id: str, payload: CompleteMember):
     """Pratica al 100%: cancella i dati sensibili dell'iscrizione e sposta il socio in 'Tesseramento completato'."""
     member = await db.members.find_one({"id": member_id}, {"_id": 0})
@@ -430,7 +430,7 @@ async def admin_complete_member(member_id: str, payload: CompleteMember):
     )
     return {"ok": True, "wiped": len(live)}
 
-@router.delete("/admin/members/{member_id}/purge", dependencies=[Depends(require_admin)])
+@router.delete("/admin/members/{member_id}/purge", dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_purge_member(member_id: str):
     """Elimina il socio e le sue iscrizioni (stessa email)."""
     member = await db.members.find_one({"id": member_id}, {"_id": 0, "email": 1})
@@ -444,7 +444,7 @@ async def admin_purge_member(member_id: str):
     await db.members.delete_one({"id": member_id})
     return {"ok": True, "registrations_deleted": deleted}
 
-@router.post("/admin/members", response_model=Member, dependencies=[Depends(require_admin)])
+@router.post("/admin/members", response_model=Member, dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_create_member(payload: MemberCreate):
     email = payload.email.lower()
     existing = await db.members.find_one({"email": email})
@@ -461,7 +461,7 @@ async def admin_create_member(payload: MemberCreate):
         await _set_tessera_everywhere(email, tessera)
     return obj
 
-@router.put("/admin/members/{member_id}", response_model=Member, dependencies=[Depends(require_admin)])
+@router.put("/admin/members/{member_id}", response_model=Member, dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_update_member(member_id: str, payload: MemberUpdate):
     update = {k: v for k, v in payload.model_dump().items() if v is not None}
     if "email" in update:
@@ -482,7 +482,7 @@ async def admin_update_member(member_id: str, payload: MemberUpdate):
     doc = await db.members.find_one({"id": member_id}, {"_id": 0})
     return doc
 
-@router.post("/admin/members/from-request/{request_id}", response_model=Member, dependencies=[Depends(require_admin)])
+@router.post("/admin/members/from-request/{request_id}", response_model=Member, dependencies=[Depends(richiede("soci.gestisci"))])
 async def admin_member_from_request(request_id: str, body: Optional[dict] = None):
     req = await db.memberships.find_one({"id": request_id}, {"_id": 0})
     if not req:

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, EmailStr
 from typing import Optional
 from datetime import datetime, timezone, timedelta
 from core import PrivacyFields, _client_ip, db, logger
+from permessi import PERMESSI, permessi_di, ruoli_validi
 
 
 # Nessun valore di riserva: senza ADMIN_TOKEN l'area admin resta chiusa invece di aprirsi con una password nota.
@@ -126,15 +127,96 @@ async def require_socio(authorization: Optional[str] = Header(default=None)):
         raise HTTPException(status_code=401, detail="Utente non trovato")
     return user
 
-async def require_admin(request: Request, authorization: Optional[str] = Header(default=None)):
+# ========== STAFF: RUOLI E PERMESSI ==========
+# Nell'area admin si entra in due modi:
+# - con la vecchia password condivisa (ADMIN_TOKEN), che vale come Amministratore finché non verrà tolta;
+# - con l'account da socio (token JWT) di chi ha almeno un ruolo (vedi permessi.py).
+# Ogni rotta admin chiede un permesso con `richiede(...)`; le azioni che modificano qualcosa finiscono
+# nel registro delle azioni (registra_azione, chiamata da un middleware in server.py).
+
+_STAFF_USER_FIELDS = {"_id": 0, "id": 1, "name": 1, "email": 1, "roles": 1}
+
+
+async def _attore_staff(request: Request, authorization: Optional[str]) -> dict:
+    """Chi sta usando l'area admin. 401 se il token manca o non è valido (e il tentativo viene contato)."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Token mancante")
     await _check_auth_lockout("admin", request)
     token = authorization.split(" ", 1)[1].strip()
-    if not _admin_token_ok(token):
-        await _record_auth_failure("admin", request)
-        raise HTTPException(status_code=401, detail="Token non valido")
-    return True
+    if _admin_token_ok(token):
+        attore = {"tipo": "password", "id": None, "nome": "Password condivisa",
+                  "ruoli": ["amministratore"], "permessi": set(PERMESSI)}
+    else:
+        try:
+            user_id = pyjwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("sub")
+        except pyjwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Sessione scaduta, effettua di nuovo il login")
+        except pyjwt.PyJWTError:
+            user_id = None
+        user = await db.users.find_one({"id": user_id}, _STAFF_USER_FIELDS) if user_id else None
+        if not user:
+            await _record_auth_failure("admin", request)
+            raise HTTPException(status_code=401, detail="Token non valido")
+        ruoli = ruoli_validi(user.get("roles"))
+        attore = {"tipo": "account", "id": user["id"], "nome": user.get("name") or user.get("email"),
+                  "ruoli": ruoli, "permessi": permessi_di(ruoli)}
+    request.state.attore = attore
+    return attore
+
+
+def richiede(*permessi: str):
+    """Dipendenza per le rotte admin: passa chi ha ALMENO UNO dei permessi indicati.
+
+    Senza permessi (`richiede()`, o `richiede_staff`) basta avere un ruolo qualsiasi.
+    Restituisce l'attore: {"tipo", "id", "nome", "ruoli", "permessi"}.
+    """
+    for p in permessi:
+        if p not in PERMESSI:
+            raise ValueError(f"Permesso sconosciuto: {p}")
+
+    async def _dipendenza(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
+        attore = await _attore_staff(request, authorization)
+        if not attore["ruoli"]:
+            raise HTTPException(status_code=403, detail="Il tuo account non ha un ruolo nell'area admin.")
+        if permessi and not (attore["permessi"] & set(permessi)):
+            raise HTTPException(status_code=403, detail="Non hai il permesso per questa operazione.")
+        return attore
+
+    return _dipendenza
+
+
+richiede_staff = richiede()
+
+
+def verifica_permesso(attore: dict, permesso: str) -> None:
+    """Per i controlli che dipendono dai dati della richiesta (es. la cancellazione generica)."""
+    if permesso not in attore.get("permessi", set()):
+        raise HTTPException(status_code=403, detail="Non hai il permesso per questa operazione.")
+
+
+# ---- Registro delle azioni: chi ha modificato cosa nell'area admin ----
+REGISTRO_AZIONI_GIORNI = 730  # dopo 2 anni le voci si cancellano da sole (indice TTL)
+_registro_index_ready = False
+
+
+async def registra_azione(attore: dict, metodo: str, percorso: str, esito: int) -> None:
+    global _registro_index_ready
+    try:
+        if not _registro_index_ready:
+            await db.registro_azioni.create_index("at", expireAfterSeconds=REGISTRO_AZIONI_GIORNI * 86400)
+            _registro_index_ready = True
+        await db.registro_azioni.insert_one({
+            "at": datetime.now(timezone.utc),
+            "chi_tipo": attore.get("tipo"),
+            "chi_id": attore.get("id"),
+            "chi_nome": attore.get("nome"),
+            "metodo": metodo,
+            "percorso": percorso,
+            "esito": esito,
+        })
+    except Exception as e:  # il registro non deve mai far fallire l'operazione
+        logger.warning(f"Registro azioni non aggiornato: {e}")
+
 
 def _optional_user_id(authorization: Optional[str]) -> Optional[str]:
     """Id del socio se la richiesta ha un token valido, altrimenti None (senza errori: la pagina è pubblica)."""

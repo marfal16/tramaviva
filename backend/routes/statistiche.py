@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request
 from datetime import datetime, timezone, timedelta
 from core import db
-from auth import require_admin
+from auth import richiede_staff
 
 router = APIRouter(prefix="/api")
 
@@ -63,14 +63,14 @@ async def heartbeat(request: Request):
     )
     return {"ok": True}
 
-@router.get("/admin/active-users", dependencies=[Depends(require_admin)])
+@router.get("/admin/active-users", dependencies=[Depends(richiede_staff)])
 async def get_active_users():
     # Il sito manda un heartbeat ogni 2 minuti (solo a scheda visibile): margine di 30 s.
     threshold = datetime.now(timezone.utc) - timedelta(seconds=150)
     count = await db.active_sessions.count_documents({"last_seen": {"$gte": threshold}})
     return {"count": count}
 
-@router.get("/admin/visitor-stats", dependencies=[Depends(require_admin)])
+@router.get("/admin/visitor-stats", dependencies=[Depends(richiede_staff)])
 async def get_visitor_stats():
     since_str = (datetime.now(timezone.utc) - timedelta(days=90)).strftime("%Y-%m-%d")
     pipeline = [
@@ -81,7 +81,7 @@ async def get_visitor_stats():
     ]
     return await db.visitor_log.aggregate(pipeline).to_list(90)
 
-@router.get("/admin/visitor-geo", dependencies=[Depends(require_admin)])
+@router.get("/admin/visitor-geo", dependencies=[Depends(richiede_staff)])
 async def get_visitor_geo():
     since_str = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d")
     pipeline = [

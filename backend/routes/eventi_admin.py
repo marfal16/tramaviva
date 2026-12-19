@@ -5,17 +5,17 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 from core import _upload_to_cloudinary, db, make_slug
-from auth import require_admin
+from auth import richiede, richiede_staff
 from schemas import Event, EventCreate, EventUpdate, ImageUpload
 
 router = APIRouter(prefix="/api")
 
-@router.get("/admin/events", dependencies=[Depends(require_admin)])
+@router.get("/admin/events", dependencies=[Depends(richiede_staff)])
 async def admin_get_events():
     docs = await db.events.find({"is_draft": {"$ne": True}}, {"_id": 0, "image_data": 0}).sort("date", 1).to_list(1000)
     return docs
 
-@router.post("/admin/events/{event_id}/image", dependencies=[Depends(require_admin)])
+@router.post("/admin/events/{event_id}/image", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def admin_upload_event_image(event_id: str, payload: ImageUpload):
     source = payload.source_url or payload.image_data
     if not source:
@@ -30,7 +30,7 @@ async def admin_upload_event_image(event_id: str, payload: ImageUpload):
         raise HTTPException(status_code=404, detail="Evento non trovato")
     return {"ok": True, "image_url": image_url}
 
-@router.delete("/admin/events/{event_id}/image", dependencies=[Depends(require_admin)])
+@router.delete("/admin/events/{event_id}/image", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def admin_delete_event_image(event_id: str):
     res = await db.events.update_one(
         {"id": event_id},
@@ -40,7 +40,7 @@ async def admin_delete_event_image(event_id: str):
         raise HTTPException(status_code=404, detail="Evento non trovato")
     return {"ok": True}
 
-@router.post("/admin/events", response_model=Event, dependencies=[Depends(require_admin)])
+@router.post("/admin/events", response_model=Event, dependencies=[Depends(richiede("eventi.gestisci"))])
 async def admin_create_event(payload: EventCreate):
     data = payload.model_dump()
     data["id"] = str(uuid.uuid4())
@@ -50,7 +50,7 @@ async def admin_create_event(payload: EventCreate):
     await db.events.insert_one(dict(data))
     return Event(**data)
 
-@router.put("/admin/events/{event_id}", response_model=Event, dependencies=[Depends(require_admin)])
+@router.put("/admin/events/{event_id}", response_model=Event, dependencies=[Depends(richiede("eventi.gestisci"))])
 async def admin_update_event(event_id: str, payload: EventUpdate):
     update = {k: v for k, v in payload.model_dump().items() if v is not None}
     if not update:
@@ -85,7 +85,7 @@ class CalendarEventUpdate(BaseModel):
     notes: Optional[str] = None
     status: Optional[str] = None
 
-@router.get("/admin/calendar-events", dependencies=[Depends(require_admin)])
+@router.get("/admin/calendar-events", dependencies=[Depends(richiede_staff)])
 async def get_admin_calendar_events(year: int, month: int):
     month_prefix = f"{year}-{month:02d}"
     raw = await db.events.find(
@@ -109,7 +109,7 @@ async def get_admin_calendar_events(year: int, month: int):
         })
     return result
 
-@router.post("/admin/calendar-events", dependencies=[Depends(require_admin)])
+@router.post("/admin/calendar-events", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def create_calendar_event(body: CalendarEventIn):
     event_id = str(uuid.uuid4())
     slug = make_slug(body.title) + "-" + event_id[-4:]
@@ -142,7 +142,7 @@ async def create_calendar_event(body: CalendarEventIn):
         "organizer": body.organizer, "notes": body.notes, "status": body.status,
     }
 
-@router.put("/admin/calendar-events/{event_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/calendar-events/{event_id}", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def update_calendar_event(event_id: str, body: CalendarEventUpdate):
     update = {}
     if body.title is not None: update["title"] = body.title
@@ -167,7 +167,7 @@ async def update_calendar_event(event_id: str, body: CalendarEventUpdate):
         "status": doc.get("calendar_status", "confirmed"),
     }
 
-@router.delete("/admin/calendar-events/{event_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/calendar-events/{event_id}", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def delete_calendar_event(event_id: str):
     await db.events.delete_one({"id": event_id})
     return {"ok": True}

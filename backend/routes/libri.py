@@ -5,7 +5,7 @@ from typing import Dict, Optional
 from datetime import datetime, timezone
 from core import _search_text, db, make_slug
 from schemas import Book, BookClubConfigUpdate, BookCreate, BookProposal, BookProposalCreate, BookUpdate, Review, ReviewCreate, VoterCreate
-from auth import require_admin
+from auth import richiede
 
 router = APIRouter(prefix="/api")
 
@@ -166,12 +166,12 @@ async def unvote_proposal(proposal_id: str, voter: VoterCreate):
     doc.pop("_id", None)
     return doc
 
-@router.get("/admin/proposals", dependencies=[Depends(require_admin)])
+@router.get("/admin/proposals", dependencies=[Depends(richiede("club.libro"))])
 async def admin_get_proposals():
     docs = await db.proposals.find({}, {"_id": 0}).sort("votes", -1).to_list(1000)
     return docs
 
-@router.post("/admin/proposals/{proposal_id}/remove-anon-votes", dependencies=[Depends(require_admin)])
+@router.post("/admin/proposals/{proposal_id}/remove-anon-votes", dependencies=[Depends(richiede("club.libro"))])
 async def remove_anon_votes(proposal_id: str):
     proposal = await db.proposals.find_one({"id": proposal_id})
     if not proposal:
@@ -185,7 +185,7 @@ async def remove_anon_votes(proposal_id: str):
     doc.pop("_id", None)
     return doc
 
-@router.put("/admin/proposals/{proposal_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/proposals/{proposal_id}", dependencies=[Depends(richiede("club.libro"))])
 async def admin_update_proposal(proposal_id: str, payload: dict):
     allowed = {"title", "author", "genre", "cover_url", "description", "proposed_month"}
     update = {k: v for k, v in payload.items() if k in allowed}
@@ -196,7 +196,7 @@ async def admin_update_proposal(proposal_id: str, payload: dict):
         raise HTTPException(status_code=404, detail="Proposta non trovata")
     return await db.proposals.find_one({"id": proposal_id}, {"_id": 0})
 
-@router.delete("/admin/proposals/{proposal_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/proposals/{proposal_id}", dependencies=[Depends(richiede("club.libro"))])
 async def admin_delete_proposal(proposal_id: str):
     res = await db.proposals.delete_one({"id": proposal_id})
     if res.deleted_count == 0:
@@ -225,25 +225,25 @@ async def submit_review(book_id: str, payload: ReviewCreate):
     await db.reviews.insert_one(review.model_dump())
     return review.model_dump()
 
-@router.get("/admin/reviews", dependencies=[Depends(require_admin)])
+@router.get("/admin/reviews", dependencies=[Depends(richiede("club.libro"))])
 async def admin_get_reviews():
     docs = await db.reviews.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     return docs
 
-@router.delete("/admin/reviews/{review_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/reviews/{review_id}", dependencies=[Depends(richiede("club.libro"))])
 async def admin_delete_review(review_id: str):
     res = await db.reviews.delete_one({"id": review_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Recensione non trovata")
     return {"ok": True}
 
-@router.post("/admin/books", dependencies=[Depends(require_admin)])
+@router.post("/admin/books", dependencies=[Depends(richiede("club.libro"))])
 async def admin_create_book(payload: BookCreate):
     obj = Book(**payload.model_dump())
     await db.books.insert_one(obj.model_dump())
     return obj.model_dump()
 
-@router.put("/admin/books/{book_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/books/{book_id}", dependencies=[Depends(richiede("club.libro"))])
 async def admin_update_book(book_id: str, payload: BookUpdate):
     update = {k: v for k, v in payload.model_dump(exclude_unset=True).items()}
     if not update:
@@ -253,7 +253,7 @@ async def admin_update_book(book_id: str, payload: BookUpdate):
         raise HTTPException(status_code=404, detail="Libro non trovato")
     return await db.books.find_one({"id": book_id}, {"_id": 0})
 
-@router.delete("/admin/books/{book_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/books/{book_id}", dependencies=[Depends(richiede("club.libro"))])
 async def admin_delete_book(book_id: str):
     res = await db.books.delete_one({"id": book_id})
     if res.deleted_count == 0:
@@ -267,14 +267,14 @@ async def get_book_club_config_public(month: str):
         return {"month": month, "voting_ends_at": None, "rush_finale_active": False}
     return doc
 
-@router.get("/admin/book-club-config/{month}", dependencies=[Depends(require_admin)])
+@router.get("/admin/book-club-config/{month}", dependencies=[Depends(richiede("club.libro"))])
 async def get_book_club_config_admin(month: str):
     doc = await db.book_club_config.find_one({"month": month}, {"_id": 0})
     if not doc:
         return {"month": month, "voting_ends_at": None, "rush_finale_active": False}
     return doc
 
-@router.put("/admin/book-club-config/{month}", dependencies=[Depends(require_admin)])
+@router.put("/admin/book-club-config/{month}", dependencies=[Depends(richiede("club.libro"))])
 async def update_book_club_config(month: str, payload: BookClubConfigUpdate):
     upd = {"month": month, "voting_ends_at": payload.voting_ends_at, "proposals_ends_at": payload.proposals_ends_at}
     if payload.community_password is not None:
@@ -283,7 +283,7 @@ async def update_book_club_config(month: str, payload: BookClubConfigUpdate):
     doc = await db.book_club_config.find_one({"month": month}, {"_id": 0})
     return doc
 
-@router.post("/admin/book-club-config/{month}/rush-finale", dependencies=[Depends(require_admin)])
+@router.post("/admin/book-club-config/{month}/rush-finale", dependencies=[Depends(richiede("club.libro"))])
 async def activate_rush_finale(month: str):
     proposals = await db.proposals.find(
         {"proposed_month": month}, {"_id": 0}
@@ -325,7 +325,7 @@ async def activate_rush_finale(month: str):
     )
     return {"ok": True, "rush_count": in_rush, "excluded_count": excluded}
 
-@router.delete("/admin/book-club-config/{month}/rush-finale", dependencies=[Depends(require_admin)])
+@router.delete("/admin/book-club-config/{month}/rush-finale", dependencies=[Depends(richiede("club.libro"))])
 async def deactivate_rush_finale(month: str):
     proposals = await db.proposals.find(
         {"proposed_month": month}, {"_id": 0}

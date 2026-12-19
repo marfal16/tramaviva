@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional
 from datetime import datetime, timezone
 from core import _CLOUDINARY_ENABLED, CINE_CATEGORY, GAMES_CATEGORY, PrivacyFields, _clean_http_url, _search_text, _similar_titles, _stamp_privacy, _upload_to_cloudinary, _uses_monthly_vote, db, logger, make_slug, verify_recaptcha
-from auth import _optional_user_id, require_admin
+from auth import _optional_user_id, richiede
 
 router = APIRouter(prefix="/api")
 
@@ -69,7 +69,7 @@ _GAME_PUBLIC = {"_id": 0, "slug": 1, "title": 1, "year": 1, "players_min": 1, "p
                 "playtime_max": 1, "age_min": 1, "complexity": 1, "cover_cdn": 1, "cover_credit": 1, "tramaroll_url": 1,
                 "categories": 1, "status": 1}
 
-@router.post("/admin/boardgames/import", dependencies=[Depends(require_admin)])
+@router.post("/admin/boardgames/import", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_import_boardgames(body: BoardGameImport):
     """Aggiunge o aggiorna i giochi (per slug). Un gioco già importato tiene la copertina su Cloudinary se la
     copertina di TramaRoll non è cambiata; i giochi spariti da TramaRoll restano, perché un socio può averli scelti."""
@@ -101,7 +101,7 @@ async def admin_import_boardgames(body: BoardGameImport):
     status = await admin_boardgames_status()
     return {"received": len(body.games), "added": added, "updated": len(body.games) - added, **status}
 
-@router.get("/admin/boardgames/status", dependencies=[Depends(require_admin)])
+@router.get("/admin/boardgames/status", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_boardgames_status():
     total = await db.boardgames.count_documents({})
     with_cover = await db.boardgames.count_documents({"cover_cdn": {"$exists": True}})
@@ -112,7 +112,7 @@ async def admin_boardgames_status():
     return {"total": total, "covers_done": with_cover, "covers_pending": pending, "covers_failed": failed,
             "last_import": last[0]["updated_at"] if last else None}
 
-@router.post("/admin/boardgames/covers", dependencies=[Depends(require_admin)])
+@router.post("/admin/boardgames/covers", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_copy_boardgame_covers(limit: int = 8, retry_failed: bool = False):
     """Ricopia su Cloudinary un gruppo di copertine (Cloudinary le scarica direttamente da TramaRoll).
     L'admin chiama questo indirizzo più volte finché non restano copertine da copiare."""
@@ -561,7 +561,7 @@ async def delete_boardgame_review(slug: str, review_id: str, authorization: Opti
     await db.game_reviews.delete_one({"id": review_id})
     return {"ok": True}
 
-@router.get("/admin/game-reviews", dependencies=[Depends(require_admin)])
+@router.get("/admin/game-reviews", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_list_game_reviews(limit: int = 100):
     reviews = await db.game_reviews.find({}, {"_id": 0, "edit_token": 0}).sort("created_at", -1).to_list(max(1, min(limit, 500)))
     titles = {g["slug"]: g["title"] for g in await db.boardgames.find(
@@ -570,7 +570,7 @@ async def admin_list_game_reviews(limit: int = 100):
         r["game_title"] = titles.get(r["game_slug"], r["game_slug"])
     return reviews
 
-@router.delete("/admin/game-reviews/{review_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/game-reviews/{review_id}", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_delete_game_review(review_id: str):
     res = await db.game_reviews.delete_one({"id": review_id})
     if res.deleted_count == 0:
@@ -689,7 +689,7 @@ class LocalGameEditIn(BaseModel):
     playtime_max: Optional[int] = Field(default=None, ge=1, le=10000)
     categories: List[str] = Field(default_factory=list, max_length=20)
 
-@router.get("/admin/boardgames/pending", dependencies=[Depends(require_admin)])
+@router.get("/admin/boardgames/pending", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_pending_boardgames():
     """Giochi aggiunti dai soci da controllare e nomi scritti a mano nelle serate, con i giochi del catalogo simili."""
     from urllib.parse import quote
@@ -729,7 +729,7 @@ async def _move_game_refs(src: str, dst: str):
         else:
             await db.game_reviews.update_one({"id": r["id"]}, {"$set": {"game_slug": dst}})
 
-@router.post("/admin/boardgames/{slug}/merge", dependencies=[Depends(require_admin)])
+@router.post("/admin/boardgames/{slug}/merge", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_merge_boardgame(slug: str, body: GameMergeIn):
     """"È questo": il gioco aggiunto da un socio era già nel catalogo. Serate e recensioni passano su quello giusto."""
     if slug == body.into:
@@ -743,7 +743,7 @@ async def admin_merge_boardgame(slug: str, body: GameMergeIn):
     await db.boardgames.delete_one({"slug": slug})
     return {"ok": True, "into": body.into}
 
-@router.post("/admin/boardgames/{slug}/approve", dependencies=[Depends(require_admin)])
+@router.post("/admin/boardgames/{slug}/approve", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_approve_boardgame(slug: str):
     """"Va bene così": il gioco resta nel catalogo del sito, senza l'etichetta Nuovo."""
     res = await db.boardgames.update_one({"slug": slug, "source": "local"}, {"$set": {"status": "approved"}})
@@ -751,7 +751,7 @@ async def admin_approve_boardgame(slug: str):
         raise HTTPException(status_code=404, detail="Gioco non trovato tra quelli aggiunti sul sito.")
     return {"ok": True}
 
-@router.put("/admin/boardgames/{slug}", dependencies=[Depends(require_admin)])
+@router.put("/admin/boardgames/{slug}", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_edit_local_boardgame(slug: str, body: LocalGameEditIn):
     title = re.sub(r"\s+", " ", body.title).strip()
     cats = {c["slug"] for c in await _game_categories()}
@@ -764,7 +764,7 @@ async def admin_edit_local_boardgame(slug: str, body: LocalGameEditIn):
         raise HTTPException(status_code=404, detail="Si modificano qui solo i giochi aggiunti sul sito.")
     return {"ok": True}
 
-@router.delete("/admin/boardgames/{slug}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/boardgames/{slug}", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_delete_local_boardgame(slug: str):
     """Toglie un gioco aggiunto per sbaglio. Nelle serate resta come nome scritto a mano."""
     g = await db.boardgames.find_one({"slug": slug, "source": "local"}, {"_id": 0, "title": 1})
@@ -775,7 +775,7 @@ async def admin_delete_local_boardgame(slug: str):
     await db.boardgames.delete_one({"slug": slug})
     return {"ok": True}
 
-@router.post("/admin/boardgames/free-names/link", dependencies=[Depends(require_admin)])
+@router.post("/admin/boardgames/free-names/link", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_link_free_name(body: FreeNameLinkIn):
     """Un nome scritto a mano in una serata diventa un gioco: uno del catalogo, oppure uno nuovo con quel nome."""
     name_re = re.compile(f"^{re.escape(body.free_name.strip())}$", re.IGNORECASE)

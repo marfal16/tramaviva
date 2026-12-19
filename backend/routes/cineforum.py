@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Dict, Optional
 from datetime import datetime, timezone, timedelta
 from core import CINE_CATEGORY, _clean_http_url, _search_text, _similar_titles, _uses_monthly_vote, db, make_slug, verify_recaptcha
-from auth import _optional_user_id, require_admin
+from auth import _optional_user_id, richiede
 from schemas import Film
 from routes.giochi import GameMergeIn, _games_participant
 
@@ -358,7 +358,7 @@ async def remove_event_movie(event_id: str, pick_id: str, authorization: Optiona
 class MovieWinnerIn(BaseModel):
     movie_slug: str = Field(min_length=1, max_length=200)
 
-@router.get("/admin/cine-evenings", dependencies=[Depends(require_admin)])
+@router.get("/admin/cine-evenings", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_cine_evenings():
     """Serate di cineforum (prossime e dell'ultimo mese) con proposte, like, scadenza e film scelto."""
     since = (datetime.now(timezone.utc) - timedelta(days=31)).strftime("%Y-%m-%d")
@@ -370,7 +370,7 @@ async def admin_cine_evenings():
         out.append({"event": {k: ev.get(k) for k in ("id", "slug", "title", "date", "time")}, **view})
     return out
 
-@router.post("/admin/events/{event_id}/movie-winner", dependencies=[Depends(require_admin)])
+@router.post("/admin/events/{event_id}/movie-winner", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_set_movie_winner(event_id: str, body: MovieWinnerIn):
     """Scelta dell'admin: in caso di parità, o per cambiare il film della serata."""
     ev = await _cine_event(event_id)
@@ -391,7 +391,7 @@ async def admin_set_movie_winner(event_id: str, body: MovieWinnerIn):
     await _ensure_winner_film({**ev, "movie_winner": body.movie_slug}, body.movie_slug)
     return {"ok": True}
 
-@router.get("/admin/movies/pending", dependencies=[Depends(require_admin)])
+@router.get("/admin/movies/pending", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_pending_movies():
     projection = {"_id": 0, "slug": 1, "title": 1, "director": 1, "year": 1, "cover_url": 1, "search_text": 1, "genre": 1}
     catalog = await db.movies.find({"status": {"$ne": "provisional"}}, projection).to_list(10000)
@@ -403,7 +403,7 @@ async def admin_pending_movies():
              "suggestions": [{"slug": d["slug"], "title": d["title"], "director": d.get("director")}
                              for d in _similar_titles(m["search_text"], catalog, n=3, cutoff=0.6)]} for m in pending]
 
-@router.post("/admin/movies/{slug}/merge", dependencies=[Depends(require_admin)])
+@router.post("/admin/movies/{slug}/merge", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_merge_movie(slug: str, body: GameMergeIn):
     if slug == body.into:
         raise HTTPException(status_code=400, detail="Scegli un film diverso.")
@@ -416,14 +416,14 @@ async def admin_merge_movie(slug: str, body: GameMergeIn):
     await db.movies.delete_one({"slug": slug})
     return {"ok": True}
 
-@router.post("/admin/movies/{slug}/approve", dependencies=[Depends(require_admin)])
+@router.post("/admin/movies/{slug}/approve", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_approve_movie(slug: str):
     res = await db.movies.update_one({"slug": slug, "status": "provisional"}, {"$set": {"status": "approved"}})
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Film non trovato tra quelli da sistemare.")
     return {"ok": True}
 
-@router.delete("/admin/movies/{slug}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/movies/{slug}", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_delete_movie(slug: str):
     if await db.movie_picks.find_one({"movie_slug": slug}, {"_id": 0, "id": 1}):
         raise HTTPException(status_code=400, detail="Il film è proposto in una serata: unisci invece di togliere.")
@@ -432,7 +432,7 @@ async def admin_delete_movie(slug: str):
         raise HTTPException(status_code=404, detail="Si tolgono solo i film aggiunti dai soci.")
     return {"ok": True}
 
-@router.post("/admin/movies/sync", dependencies=[Depends(require_admin)])
+@router.post("/admin/movies/sync", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_sync_movies():
     await _sync_movies(force=True)
     return {"total": await db.movies.count_documents({})}

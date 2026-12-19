@@ -42,7 +42,7 @@ def test_rotta_admin_rifiuta_il_token_di_un_socio(client, make_member):
         "email": "socio@example.com", "password": "password123", "name": "Socio", "privacy_accepted": True,
     }).json()["token"]
     r = client.get("/api/admin/members", headers={"Authorization": f"Bearer {token}"})
-    assert r.status_code == 401
+    assert r.status_code == 403  # account valido ma senza ruolo nell'area admin
 
 
 def test_rotta_admin_funziona_con_la_password_giusta(client, admin_headers):

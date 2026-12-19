@@ -1,14 +1,15 @@
 """Cancellazione generica dall'admin (DELETE /api/admin/{collection}/{doc_id}). Vedi l'ordine in server.py."""
 from fastapi import APIRouter, HTTPException, Depends
 from email_service import EmailService
-from auth import require_admin
+from auth import richiede_staff, verifica_permesso
+from permessi import PERMESSO_PER_COLLEZIONE
 from core import db, logger
 
 router = APIRouter(prefix="/api")
 
 
-@router.delete("/admin/{collection}/{doc_id}", dependencies=[Depends(require_admin)])
-async def admin_delete(collection: str, doc_id: str):
+@router.delete("/admin/{collection}/{doc_id}")
+async def admin_delete(collection: str, doc_id: str, attore: dict = Depends(richiede_staff)):
     allowed = {
         "event-signups": "event_signups",
         "memberships": "memberships",
@@ -27,6 +28,8 @@ async def admin_delete(collection: str, doc_id: str):
     }
     if collection not in allowed:
         raise HTTPException(status_code=400, detail="Collezione non valida")
+    # il permesso dipende da cosa si cancella (vedi permessi.PERMESSO_PER_COLLEZIONE)
+    verifica_permesso(attore, PERMESSO_PER_COLLEZIONE[collection])
     
     target_collection = allowed[collection]
 

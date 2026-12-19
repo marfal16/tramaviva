@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional
 from datetime import datetime, timezone
 from core import _clean_http_url, _upload_to_cloudinary, db, make_slug
-from auth import require_admin
+from auth import richiede
 
 router = APIRouter(prefix="/api")
 
@@ -141,12 +141,12 @@ async def get_project(slug: str):
         raise HTTPException(status_code=404, detail="Progetto non trovato")
     return doc
 
-@router.get("/admin/projects", dependencies=[Depends(require_admin)])
+@router.get("/admin/projects", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_list_projects():
     await _ensure_projects_seed()
     return await db.projects.find({}, {"_id": 0}).sort("order", 1).to_list(100)
 
-@router.post("/admin/projects/upload-image", dependencies=[Depends(require_admin)])
+@router.post("/admin/projects/upload-image", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_project_upload_image(payload: ProjectImageIn):
     if not payload.image_data.startswith("data:image/"):
         raise HTTPException(status_code=400, detail="Il file non è un'immagine")
@@ -155,13 +155,13 @@ async def admin_project_upload_image(payload: ProjectImageIn):
         raise HTTPException(status_code=503, detail="Caricamento foto non disponibile al momento: riprova, oppure incolla l'indirizzo di una foto già online.")
     return {"url": url}
 
-@router.post("/admin/projects/reorder", dependencies=[Depends(require_admin)])
+@router.post("/admin/projects/reorder", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_reorder_projects(body: ProjectOrder):
     for i, pid in enumerate(body.ids):
         await db.projects.update_one({"id": pid}, {"$set": {"order": i}})
     return {"ok": True}
 
-@router.post("/admin/projects", dependencies=[Depends(require_admin)])
+@router.post("/admin/projects", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_create_project(body: ProjectIn):
     await _ensure_projects_seed()
     base = make_slug(body.title)
@@ -175,7 +175,7 @@ async def admin_create_project(body: ProjectIn):
     await db.projects.insert_one(dict(doc))
     return doc
 
-@router.put("/admin/projects/{project_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/projects/{project_id}", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_update_project(project_id: str, body: ProjectIn):
     # l'indirizzo (slug) resta quello iniziale, così i link già condivisi continuano a funzionare
     update = {**body.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}
@@ -184,7 +184,7 @@ async def admin_update_project(project_id: str, body: ProjectIn):
         raise HTTPException(status_code=404, detail="Progetto non trovato")
     return await db.projects.find_one({"id": project_id}, {"_id": 0})
 
-@router.delete("/admin/projects/{project_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/projects/{project_id}", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_delete_project(project_id: str):
     res = await db.projects.delete_one({"id": project_id})
     if res.deleted_count == 0:
@@ -205,7 +205,7 @@ class GalleryListIn(BaseModel):
     def _check_photos(cls, v):
         return [u for u in (_clean_http_url(x) for x in v) if u]
 
-@router.post("/admin/events/{event_id}/gallery", dependencies=[Depends(require_admin)])
+@router.post("/admin/events/{event_id}/gallery", dependencies=[Depends(richiede("contenuti.gestisci", "eventi.gestisci"))])
 async def admin_add_event_photo(event_id: str, payload: GalleryPhotoIn):
     ev = await db.events.find_one({"id": event_id}, {"_id": 0, "gallery": 1})
     if ev is None:
@@ -221,7 +221,7 @@ async def admin_add_event_photo(event_id: str, payload: GalleryPhotoIn):
     doc = await db.events.find_one({"id": event_id}, {"_id": 0, "gallery": 1})
     return {"gallery": (doc or {}).get("gallery") or []}
 
-@router.put("/admin/events/{event_id}/gallery", dependencies=[Depends(require_admin)])
+@router.put("/admin/events/{event_id}/gallery", dependencies=[Depends(richiede("contenuti.gestisci", "eventi.gestisci"))])
 async def admin_set_event_gallery(event_id: str, body: GalleryListIn):
     """Sostituisce l'elenco delle foto (serve per toglierne una)."""
     res = await db.events.update_one({"id": event_id}, {"$set": {"gallery": body.photos}})

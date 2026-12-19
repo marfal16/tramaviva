@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Depends, Response
 from datetime import datetime, timezone
 from email_service import EmailService
 from auth import AvatarUpload, PasswordChange, SocioUpdate, _hash_password, _verify_password, require_socio
+from permessi import permessi_di, ruoli_validi
 from core import _upload_to_cloudinary, db, logger
 
 router = APIRouter(prefix="/api")
@@ -12,7 +13,9 @@ router = APIRouter(prefix="/api")
 
 @router.get("/auth/me")
 async def socio_me(user=Depends(require_socio)):
-    return user
+    # ruoli e permessi nell'area admin (vuoti per chi non fa parte dello staff)
+    ruoli = ruoli_validi(user.pop("roles", None))
+    return {**user, "ruoli": ruoli, "permessi": sorted(permessi_di(ruoli))}
 
 @router.put("/auth/me")
 async def socio_update_profile(payload: SocioUpdate, user=Depends(require_socio)):

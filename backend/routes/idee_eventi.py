@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 from core import db, make_slug
-from auth import require_admin
+from auth import richiede
 
 router = APIRouter(prefix="/api")
 
@@ -90,7 +90,7 @@ async def _sync_idea_calendar(idea: dict) -> Optional[str]:
     })
     return event_id
 
-@router.get("/admin/event-ideas", dependencies=[Depends(require_admin)])
+@router.get("/admin/event-ideas", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def list_event_ideas():
     ideas = await db.event_ideas.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     ids = [i["event_id"] for i in ideas if i.get("event_id")]
@@ -108,14 +108,14 @@ async def list_event_ideas():
             idea["event_date"] = (event.get("date") or "")[:10] or None
     return ideas
 
-@router.post("/admin/event-ideas", dependencies=[Depends(require_admin)])
+@router.post("/admin/event-ideas", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def create_event_idea(body: EventIdeaIn):
     idea = {"id": str(uuid.uuid4()), **_clean_event_idea(body), "event_id": None, "created_at": datetime.utcnow().isoformat()}
     idea["event_id"] = await _sync_idea_calendar(idea)
     await db.event_ideas.insert_one(dict(idea))
     return idea
 
-@router.put("/admin/event-ideas/{idea_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/event-ideas/{idea_id}", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def update_event_idea(idea_id: str, body: EventIdeaIn):
     idea = await db.event_ideas.find_one({"id": idea_id}, {"_id": 0})
     if idea is None:
@@ -128,7 +128,7 @@ async def update_event_idea(idea_id: str, body: EventIdeaIn):
     )
     return idea
 
-@router.delete("/admin/event-ideas/{idea_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/event-ideas/{idea_id}", dependencies=[Depends(richiede("eventi.gestisci"))])
 async def delete_event_idea(idea_id: str):
     idea = await db.event_ideas.find_one({"id": idea_id}, {"_id": 0, "event_id": 1})
     if idea is None:

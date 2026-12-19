@@ -7,7 +7,7 @@ from core import FRONTEND_URL, _stamp_privacy, db, logger, verify_recaptcha
 # così i test che sostituiscono SumUp in routes.pagamenti valgono anche qui.
 from routes import pagamenti
 from routes.pagamenti import SumUpError
-from auth import require_admin
+from auth import richiede
 
 router = APIRouter(prefix="/api")
 
@@ -48,12 +48,12 @@ async def create_donation(payload: DonationCreate, request: Request):
         logger.error(f"Errore creazione donazione: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
-@router.get("/admin/donations", dependencies=[Depends(require_admin)])
+@router.get("/admin/donations", dependencies=[Depends(richiede("pagamenti.gestisci"))])
 async def list_donations():
     docs = await db.donations.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     return docs
 
-@router.put("/admin/donations/{donation_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/donations/{donation_id}", dependencies=[Depends(richiede("pagamenti.gestisci"))])
 async def update_donation(donation_id: str, data: dict, background_tasks: BackgroundTasks):
     allowed = {k: v for k, v in data.items() if k in ("status", "note")}
     if not allowed:
@@ -74,7 +74,7 @@ async def update_donation(donation_id: str, data: dict, background_tasks: Backgr
         )
     return {"ok": True}
 
-@router.delete("/admin/donations/{donation_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/donations/{donation_id}", dependencies=[Depends(richiede("pagamenti.gestisci"))])
 async def delete_donation(donation_id: str):
     await db.donations.delete_one({"id": donation_id})
     return {"ok": True}

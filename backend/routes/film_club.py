@@ -5,7 +5,7 @@ from typing import Optional
 from datetime import datetime, timezone
 from core import db
 from schemas import BookClubConfigUpdate, Film, FilmCreate, FilmProposal, FilmProposalCreate, FilmReview, FilmReviewCreate, FilmUpdate, VoterCreate
-from auth import require_admin
+from auth import richiede
 
 router = APIRouter(prefix="/api")
 
@@ -134,12 +134,12 @@ async def submit_film_review(film_id: str, payload: FilmReviewCreate):
     await db.film_reviews.insert_one(review.model_dump())
     return review.model_dump()
 
-@router.get("/admin/film-proposals", dependencies=[Depends(require_admin)])
+@router.get("/admin/film-proposals", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_get_film_proposals():
     docs = await db.film_proposals.find({}, {"_id": 0}).sort("votes", -1).to_list(1000)
     return docs
 
-@router.put("/admin/film-proposals/{proposal_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/film-proposals/{proposal_id}", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_update_film_proposal(proposal_id: str, payload: dict):
     allowed = {"title", "director", "genre", "cover_url", "description", "trailer_url", "discussion_topics", "external_reviews", "proposed_month", "is_winner"}
     update = {k: v for k, v in payload.items() if k in allowed}
@@ -176,7 +176,7 @@ async def _add_film_winners_to_catalog(winners: list, month: Optional[str]) -> l
         created.append(w.get("title", ""))
     return created
 
-@router.post("/admin/cineforum-config/{month}/proclaim-winner", dependencies=[Depends(require_admin)])
+@router.post("/admin/cineforum-config/{month}/proclaim-winner", dependencies=[Depends(richiede("club.cinema"))])
 async def proclaim_film_winner_month(month: str):
     """Trova il film con più voti del mese, lo segna come vincitore e lo mette nel catalogo come «in visione»
     (idempotente). Se il mese era già proclamato, controlla solo che i vincitori siano nel catalogo."""
@@ -216,7 +216,7 @@ async def proclaim_film_winner_month(month: str):
     )
     return {"ok": True, "winners": [w["title"] for w in winners], "created_in_catalog": created}
 
-@router.post("/admin/film-proposals/{proposal_id}/mark-winner", dependencies=[Depends(require_admin)])
+@router.post("/admin/film-proposals/{proposal_id}/mark-winner", dependencies=[Depends(richiede("club.cinema"))])
 async def mark_film_winner(proposal_id: str):
     proposal = await db.film_proposals.find_one({"id": proposal_id}, {"_id": 0})
     if not proposal:
@@ -234,32 +234,32 @@ async def mark_film_winner(proposal_id: str):
         )
     return await db.film_proposals.find_one({"id": proposal_id}, {"_id": 0})
 
-@router.delete("/admin/film-proposals/{proposal_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/film-proposals/{proposal_id}", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_delete_film_proposal(proposal_id: str):
     res = await db.film_proposals.delete_one({"id": proposal_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Proposta non trovata")
     return {"ok": True}
 
-@router.get("/admin/film-reviews", dependencies=[Depends(require_admin)])
+@router.get("/admin/film-reviews", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_get_film_reviews():
     docs = await db.film_reviews.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     return docs
 
-@router.delete("/admin/film-reviews/{review_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/film-reviews/{review_id}", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_delete_film_review(review_id: str):
     res = await db.film_reviews.delete_one({"id": review_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Recensione non trovata")
     return {"ok": True}
 
-@router.post("/admin/films", dependencies=[Depends(require_admin)])
+@router.post("/admin/films", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_create_film(payload: FilmCreate):
     obj = Film(**payload.model_dump())
     await db.films.insert_one(obj.model_dump())
     return obj.model_dump()
 
-@router.put("/admin/films/{film_id}", dependencies=[Depends(require_admin)])
+@router.put("/admin/films/{film_id}", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_update_film(film_id: str, payload: FilmUpdate):
     update = {k: v for k, v in payload.model_dump(exclude_unset=True).items()}
     if not update:
@@ -269,7 +269,7 @@ async def admin_update_film(film_id: str, payload: FilmUpdate):
         raise HTTPException(status_code=404, detail="Film non trovato")
     return await db.films.find_one({"id": film_id}, {"_id": 0})
 
-@router.delete("/admin/films/{film_id}", dependencies=[Depends(require_admin)])
+@router.delete("/admin/films/{film_id}", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_delete_film(film_id: str):
     res = await db.films.delete_one({"id": film_id})
     if res.deleted_count == 0:
@@ -283,14 +283,14 @@ async def get_cineforum_config_public(month: str):
         return {"month": month, "voting_ends_at": None, "rush_finale_active": False, "winner_proclaimed": False}
     return doc
 
-@router.get("/admin/cineforum-config/{month}", dependencies=[Depends(require_admin)])
+@router.get("/admin/cineforum-config/{month}", dependencies=[Depends(richiede("club.cinema"))])
 async def get_cineforum_config_admin(month: str):
     doc = await db.cineforum_config.find_one({"month": month}, {"_id": 0})
     if not doc:
         return {"month": month, "voting_ends_at": None, "rush_finale_active": False, "winner_proclaimed": False}
     return doc
 
-@router.put("/admin/cineforum-config/{month}", dependencies=[Depends(require_admin)])
+@router.put("/admin/cineforum-config/{month}", dependencies=[Depends(richiede("club.cinema"))])
 async def put_cineforum_config(month: str, body: BookClubConfigUpdate):
     update = {"month": month}
     if body.voting_ends_at is not None:
@@ -305,7 +305,7 @@ async def put_cineforum_config(month: str, body: BookClubConfigUpdate):
     doc = await db.cineforum_config.find_one({"month": month}, {"_id": 0})
     return doc
 
-@router.post("/admin/cineforum-config/{month}/rush-finale", dependencies=[Depends(require_admin)])
+@router.post("/admin/cineforum-config/{month}/rush-finale", dependencies=[Depends(richiede("club.cinema"))])
 async def activate_cineforum_rush_finale(month: str):
     proposals = await db.film_proposals.find(
         {"proposed_month": month}, {"_id": 0}
@@ -346,7 +346,7 @@ async def activate_cineforum_rush_finale(month: str):
     )
     return {"ok": True, "rush_count": in_rush, "excluded_count": excluded}
 
-@router.delete("/admin/cineforum-config/{month}/rush-finale", dependencies=[Depends(require_admin)])
+@router.delete("/admin/cineforum-config/{month}/rush-finale", dependencies=[Depends(richiede("club.cinema"))])
 async def deactivate_cineforum_rush_finale(month: str):
     proposals = await db.film_proposals.find(
         {"proposed_month": month}, {"_id": 0}

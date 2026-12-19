@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from email_service import EmailService
 from schemas import Contact, ContactCreate
 from core import _stamp_privacy, db, logger, verify_recaptcha
-from auth import require_admin
+from auth import richiede
 
 router = APIRouter(prefix="/api")
 
@@ -25,7 +25,7 @@ async def create_contact(payload: ContactCreate):
         logger.warning(f"Notifica admin contatti non inviata: {e}")
     return obj
 
-@router.get("/admin/contacts", dependencies=[Depends(require_admin)])
+@router.get("/admin/contacts", dependencies=[Depends(richiede("messaggi.gestisci"))])
 async def admin_contacts():
     docs = await db.contacts.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     return docs

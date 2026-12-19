@@ -8,7 +8,7 @@ from typing import Optional
 from datetime import datetime, timezone, timedelta
 from email_service import EmailService
 from core import FRONTEND_URL, _as_utc, db, logger
-from auth import require_admin
+from auth import richiede
 
 router = APIRouter(prefix="/api")
 
@@ -252,7 +252,7 @@ async def create_sumup_checkout(payload: PaymentRequest, request: Request):
     )
     return {"id": checkout["id"], "status": "PENDING", "checkout_url": checkout["checkout_url"], "amount": checkout["amount"]}
 
-@router.post("/admin/payments/recheck", dependencies=[Depends(require_admin)])
+@router.post("/admin/payments/recheck", dependencies=[Depends(richiede("pagamenti.gestisci"))])
 async def admin_recheck_payments(background_tasks: BackgroundTasks):
     """Ricontrolla su SumUp tutti i pagamenti con carta non ancora confermati.
 
