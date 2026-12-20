@@ -138,9 +138,10 @@ const NAV_GROUPS = [
       { key: "books",      label: "Club del Libro",    icon: BookOpen },
       { key: "cineforum",  label: "Cineforum",         icon: Film },
       { key: "boardgames", label: "La Trama è Tratta", icon: Dices },
-      { key: "projects",   label: "Progetti",          icon: FolderKanban },
     ],
   },
+  // I progetti sono iniziative per gli scopi dell'associazione; i club sono le persone che li portano avanti
+  { single: true, key: "projects", label: "Progetti", icon: FolderKanban },
   {
     group: true, groupKey: "posta", label: "Posta del sito", icon: Mail,
     items: [
@@ -3075,7 +3076,9 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
   const ora = new Date().getHours();
   const saluto = ora < 13 ? "Buongiorno" : ora < 18 ? "Buon pomeriggio" : "Buonasera";
   const nome = nomeAccount ? nomeAccount.split(" ")[0] : null;
-  const sezioni = navGroups.filter(g => !g.single);
+  const sezioni = navGroups
+    .filter(g => !(g.single && g.key === "home"))
+    .map(g => (g.single ? { groupKey: g.key, label: g.label, icon: g.icon, items: [g] } : g));
 
   return (
     <div className="space-y-6">

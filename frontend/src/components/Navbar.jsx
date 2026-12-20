@@ -40,17 +40,25 @@ const useProjects = () => {
   return projects;
 };
 
-// Voci della tendina "Progetti": i progetti, poi i club, poi il link alla pagina con tutti
-const ProjectsMenuItems = ({ projects, onPick, compact }) => {
+// Voci delle tendine: "Progetti" (le iniziative, con il link alla pagina con tutti) e "Club" (i gruppi di soci)
+const ProjectsMenuItems = ({ projects, onPick, compact, mostra = "progetti" }) => {
   const item = compact
     ? "flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm font-semibold text-tv-green-deep hover:bg-tv-mint/40"
     : "flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-tv-green-deep hover:bg-tv-mint/30 transition-colors";
-  const heading = compact
-    ? "px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-tv-green-deep/60"
-    : "px-4 pt-3 pb-1 text-[10px] font-black uppercase tracking-widest text-tv-green-deep/60";
+  if (mostra === "club") {
+    return (
+      <>
+        {CLUBS.map(({ to, label, icon: Icon, color }) => (
+          <Link key={to} to={to} onClick={onPick} className={item}>
+            <Icon size={compact ? 14 : 15} className={color} aria-hidden="true" />
+            {label}
+          </Link>
+        ))}
+      </>
+    );
+  }
   return (
     <>
-      {projects.length > 0 && <div className={heading}>Progetti</div>}
       {projects.map(p => {
         const Icon = PROJECT_ICON[p.icon] || Sparkles;
         return (
@@ -60,13 +68,6 @@ const ProjectsMenuItems = ({ projects, onPick, compact }) => {
           </Link>
         );
       })}
-      <div className={heading}>I nostri Club</div>
-      {CLUBS.map(({ to, label, icon: Icon, color }) => (
-        <Link key={to} to={to} onClick={onPick} className={item}>
-          <Icon size={compact ? 14 : 15} className={color} aria-hidden="true" />
-          {label}
-        </Link>
-      ))}
       <Link
         to="/progetti"
         onClick={onPick}
@@ -86,6 +87,9 @@ export const Navbar = () => {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [mobileProjectsOpen, setMobileProjectsOpen] = useState(false);
+  const [clubsOpen, setClubsOpen] = useState(false);
+  const [mobileClubsOpen, setMobileClubsOpen] = useState(false);
+  const clubsRef = useRef();
   const userMenuRef = useRef();
   const projectsRef = useRef();
   const location = useLocation();
@@ -97,6 +101,7 @@ export const Navbar = () => {
     const handleClick = e => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
       if (projectsRef.current && !projectsRef.current.contains(e.target)) setProjectsOpen(false);
+      if (clubsRef.current && !clubsRef.current.contains(e.target)) setClubsOpen(false);
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
@@ -159,7 +164,7 @@ export const Navbar = () => {
     }
   };
 
-  const closeAll = () => { setOpen(false); setProjectsOpen(false); setUserMenuOpen(false); };
+  const closeAll = () => { setOpen(false); setProjectsOpen(false); setClubsOpen(false); setUserMenuOpen(false); };
 
   const desktopLink = "px-4 py-2 rounded-full text-sm font-semibold text-tv-green-deep/80 hover:text-tv-green-deep hover:bg-tv-mint/40 transition-colors";
   const dropdownButton = (isOpen) => `flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
@@ -194,7 +199,7 @@ export const Navbar = () => {
               Chi siamo
             </a>
 
-            {/* Tendina "Progetti": tutti i progetti e i club */}
+            {/* Tendina "Progetti": le iniziative dell'associazione */}
             <div className="relative" ref={projectsRef}>
               <button
                 onClick={() => setProjectsOpen(o => !o)}
@@ -208,6 +213,23 @@ export const Navbar = () => {
               </button>
               <div id="projects-menu" data-testid="nav-projects-menu" className={dropdownPanel(projectsOpen, "left-0 w-64 py-1")}>
                 <ProjectsMenuItems projects={projects} onPick={closeAll} />
+              </div>
+            </div>
+
+            {/* Tendina "Club": i gruppi di soci che si incontrano */}
+            <div className="relative" ref={clubsRef}>
+              <button
+                onClick={() => setClubsOpen(o => !o)}
+                aria-expanded={clubsOpen}
+                aria-controls="clubs-menu"
+                data-testid="nav-link-club"
+                className={dropdownButton(clubsOpen)}
+              >
+                Club
+                <ChevronDown size={13} aria-hidden="true" className={`transition-transform duration-200 ${clubsOpen ? "rotate-180" : ""}`} />
+              </button>
+              <div id="clubs-menu" data-testid="nav-clubs-menu" className={dropdownPanel(clubsOpen, "left-0 w-60 py-1")}>
+                <ProjectsMenuItems projects={projects} onPick={closeAll} mostra="club" />
               </div>
             </div>
 
@@ -292,7 +314,7 @@ export const Navbar = () => {
             Chi siamo
           </a>
 
-          {/* "Progetti" apribile: tutti i progetti e i club */}
+          {/* "Progetti" e "Club" apribili */}
           <button
             onClick={() => setMobileProjectsOpen(o => !o)}
             aria-expanded={mobileProjectsOpen}
@@ -305,6 +327,21 @@ export const Navbar = () => {
           {mobileProjectsOpen && (
             <div className="ml-3 flex flex-col gap-0.5 border-l-2 border-tv-green-deep/10 pl-3" data-testid="nav-mobile-projects">
               <ProjectsMenuItems projects={projects} onPick={closeAll} compact />
+            </div>
+          )}
+
+          <button
+            onClick={() => setMobileClubsOpen(o => !o)}
+            aria-expanded={mobileClubsOpen}
+            data-testid="nav-mobile-link-club"
+            className={`flex items-center justify-between w-full text-left ${mobileLink}`}
+          >
+            Club
+            <ChevronDown size={16} aria-hidden="true" className={`transition-transform duration-200 ${mobileClubsOpen ? "rotate-180" : ""}`} />
+          </button>
+          {mobileClubsOpen && (
+            <div className="ml-3 flex flex-col gap-0.5 border-l-2 border-tv-green-deep/10 pl-3" data-testid="nav-mobile-clubs">
+              <ProjectsMenuItems projects={projects} onPick={closeAll} compact mostra="club" />
             </div>
           )}
 
