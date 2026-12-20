@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { Crown, Heart, RefreshCw } from "lucide-react";
+import { Crown, Heart } from "lucide-react";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const fmt = (iso) => new Date(iso).toLocaleString("it-IT", { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -28,17 +28,7 @@ export const CineEveningsManager = ({ token }) => {
   return (
     <div className="space-y-8 mb-10">
       <div>
-        <div className="flex items-center gap-3">
-          <h2 className="font-display font-black text-2xl text-tv-green-deep">Serate di cineforum</h2>
-          <button type="button" onClick={() => run(() => axios.post(`${API}/admin/movies/sync`, null, { headers }), "Cineteca aggiornata.")}
-            className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-tv-green-deep/15 text-tv-green-deep">
-            <RefreshCw size={12} aria-hidden="true" /> Aggiorna la cineteca
-          </button>
-        </div>
-        <p className="mt-1 text-sm text-tv-green-deep/70 max-w-2xl">
-          Gli eventi della categoria «Cineforum»: i prenotati propongono un film (uno a testa) e mettono like. Il voto si chiude 2 giorni
-          prima e vince il film con più like. In caso di parità, o se volete cambiarlo, lo scegliete qui.
-        </p>
+        <h2 className="font-display font-black text-2xl text-tv-green-deep">Serate di cineforum</h2>
         {evenings === null ? <p className="mt-3 text-sm text-tv-green-deep/60">Caricamento…</p> : evenings.length === 0 ? (
           <p className="mt-3 text-sm text-tv-green-deep/60">Nessuna serata di cineforum in programma. Create un evento con categoria «Cineforum».</p>
         ) : (

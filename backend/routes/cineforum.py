@@ -427,12 +427,61 @@ async def admin_approve_movie(slug: str):
 async def admin_delete_movie(slug: str):
     if await db.movie_picks.find_one({"movie_slug": slug}, {"_id": 0, "id": 1}):
         raise HTTPException(status_code=400, detail="Il film è proposto in una serata: unisci invece di togliere.")
-    res = await db.movies.delete_one({"slug": slug, "status": "provisional"})
+    res = await db.movies.delete_one({"slug": slug, "film_id": {"$in": [None, ""]}, "proposals_count": {"$in": [0, None]},
+                                      "$or": [{"status": "provisional"}, {"source": "staff"}]})
     if res.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Si tolgono solo i film aggiunti dai soci.")
+        raise HTTPException(status_code=404, detail="Si tolgono solo i film aggiunti dai soci o dallo staff, mai visti né proposti.")
     return {"ok": True}
 
 @router.post("/admin/movies/sync", dependencies=[Depends(richiede("club.cinema"))])
 async def admin_sync_movies():
     await _sync_movies(force=True)
     return {"total": await db.movies.count_documents({})}
+
+
+# ---- Cineteca (pannello) ----
+_CAMPI_FILM = ("director", "year", "genre", "cover_url", "description", "trailer_url")
+
+@router.get("/admin/cineteca", dependencies=[Depends(richiede("club.cinema"))])
+async def admin_cineteca():
+    """Tutti i film della cineteca: visti al Cineforum, proposti dai soci e aggiunti dallo staff."""
+    await _sync_movies(force=True)
+    films = await db.movies.find({}, {"_id": 0, "slug": 1, "title": 1, "director": 1, "year": 1, "genre": 1, "cover_url": 1,
+                                      "description": 1, "trailer_url": 1, "watched": 1, "screening_month": 1,
+                                      "proposals_count": 1, "source": 1, "status": 1, "film_id": 1}).to_list(10000)
+    for f in films:
+        f["description"] = (f.get("description") or "")[:600]
+    films.sort(key=lambda f: (f.get("title") or "").lower())
+    return {"movies": films, "total": len(films)}
+
+@router.post("/admin/movies", dependencies=[Depends(richiede("club.cinema"))])
+async def admin_add_movie(body: MovieIn):
+    """Lo staff aggiunge un film alla cineteca: scelto da TMDB o scritto a mano."""
+    await _sync_movies()
+    title = re.sub(r"\s+", " ", body.title).strip()
+    k = _movie_key(title)
+    if not k:
+        raise HTTPException(status_code=400, detail="Scrivi il titolo del film.")
+    existing = await db.movies.find_one({"key": k}, {"_id": 0, "title": 1})
+    if existing:
+        raise HTTPException(status_code=409, detail=f"«{existing['title']}» è già nella cineteca: modificalo invece di aggiungerlo.")
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"slug": await _new_movie_slug(title, body.year), "key": k, "title": title,
+           "search_text": _search_text(title, body.director), "source": "staff", "status": "approved",
+           "watched": False, "proposals_count": 0, "created_at": now,
+           **{f: v for f, v in body.model_dump().items() if f != "title" and v not in (None, "")}}
+    await db.movies.insert_one(dict(doc))
+    return {"slug": doc["slug"]}
+
+@router.put("/admin/movies/{slug}", dependencies=[Depends(richiede("club.cinema"))])
+async def admin_edit_movie(slug: str, body: MovieIn):
+    """Completa o corregge la scheda di un film della cineteca (il titolo resta quello)."""
+    movie = await db.movies.find_one({"slug": slug}, {"_id": 0, "title": 1})
+    if not movie:
+        raise HTTPException(status_code=404, detail="Film non trovato.")
+    dati = body.model_dump()
+    upd = {f: dati.get(f) for f in _CAMPI_FILM}
+    upd["search_text"] = _search_text(movie["title"], body.director)
+    upd["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.movies.update_one({"slug": slug}, {"$set": upd})
+    return {"ok": True}

@@ -96,7 +96,9 @@ AZIONI = {
     ("POST", "/api/admin/events/{event_id}/movie-winner"): ("Cineforum", "Sceglie il film della serata"),
     ("POST", "/api/admin/movies/{slug}/merge"): ("Cineforum", "Unisce un film aggiunto da un socio a uno del catalogo"),
     ("POST", "/api/admin/movies/{slug}/approve"): ("Cineforum", "Approva un film aggiunto da un socio"),
-    ("DELETE", "/api/admin/movies/{slug}"): ("Cineforum", "Elimina un film dal catalogo"),
+    ("POST", "/api/admin/movies"): ("Cineforum", "Aggiunge un film alla cineteca"),
+    ("PUT", "/api/admin/movies/{slug}"): ("Cineforum", "Modifica un film della cineteca"),
+    ("DELETE", "/api/admin/movies/{slug}"): ("Cineforum", "Toglie un film dalla cineteca"),
     ("POST", "/api/admin/movies/sync"): ("Cineforum", "Aggiorna il catalogo dei film"),
     # La Trama è Tratta
     ("POST", "/api/admin/boardgames/import"): ("Giochi", "Importa giochi nel catalogo"),

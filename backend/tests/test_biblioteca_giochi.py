@@ -62,3 +62,25 @@ def test_staff_aggiunge_e_corregge_un_gioco(client, db, admin_headers):
         {"slug": "catan", "title": "Catan", "players_min": 3, "players_max": 4}]})
     assert r.status_code == 200, r.text
     assert run(db.boardgames.find_one({"slug": "catan"}))["players_max"] == 6
+
+
+def test_cineteca_staff_aggiunge_modifica_toglie(client, db, admin_headers):
+    run(db.films.insert_one({"id": "f1", "title": "Ladri di biciclette", "director": "Vittorio De Sica", "status": "concluso"}))
+    r = client.post("/api/admin/movies", headers=admin_headers, json={"title": "Roma città aperta", "director": "Rossellini", "year": 1945})
+    assert r.status_code == 200, r.text
+    slug = r.json()["slug"]
+    assert client.post("/api/admin/movies", headers=admin_headers, json={"title": "roma citta aperta"}).status_code == 409
+
+    film = {m["title"]: m for m in client.get("/api/admin/cineteca", headers=admin_headers).json()["movies"]}
+    assert set(film) == {"Ladri di biciclette", "Roma città aperta"}
+    assert film["Ladri di biciclette"]["watched"] is True
+
+    r = client.put(f"/api/admin/movies/{slug}", headers=admin_headers, json={"title": "x", "director": "Roberto Rossellini",
+                                                                            "year": 1945, "genre": "Drammatico"})
+    assert r.status_code == 200
+    m = run(db.movies.find_one({"slug": slug}))
+    assert m["director"] == "Roberto Rossellini" and m["title"] == "Roma città aperta"
+
+    visto = film["Ladri di biciclette"]["slug"]
+    assert client.delete(f"/api/admin/movies/{visto}", headers=admin_headers).status_code == 404  # visto: resta
+    assert client.delete(f"/api/admin/movies/{slug}", headers=admin_headers).status_code == 200

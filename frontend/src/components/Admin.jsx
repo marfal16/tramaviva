@@ -10,7 +10,7 @@ import CoverSearchWidget from "./CoverSearchWidget";
 import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
 import ProjectsManager from "./AdminProjects";
-import Biblioteca from "./AdminBiblioteca";
+import Biblioteca, { Cineteca } from "./AdminBiblioteca";
 import BoardGamesManager from "./AdminBoardGames";
 import CineEveningsManager from "./AdminCine";
 import EventGalleryEditor from "./AdminEventGallery";
@@ -2528,12 +2528,12 @@ const CineforumManager = ({ films, events, filmReviews, filmProposals, token, on
     <button
       onClick={() => setSubTab(key)}
       className={`px-4 py-2 rounded-full text-sm font-bold transition-colors flex items-center gap-1.5 ${
-        subTab === key ? "bg-tv-sky text-white" : "text-tv-green-deep/60 hover:bg-tv-sky/10"
+        subTab === key ? "bg-tv-green-deep text-tv-cream" : "text-tv-green-deep/60 hover:bg-tv-green-deep/8"
       }`}
     >
       {label}
       {count > 0 && (
-        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${subTab === key ? "bg-white/20" : "bg-tv-sky/15"}`}>
+        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${subTab === key ? "bg-tv-cream/20" : "bg-tv-green-deep/10"}`}>
           {count}
         </span>
       )}
@@ -2546,18 +2546,21 @@ const CineforumManager = ({ films, events, filmReviews, filmProposals, token, on
         {subTab === "catalogo" && (
           <button
             onClick={() => setEditor(FILM_EMPTY)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-tv-sky text-white font-bold text-sm hover:bg-tv-sky/80 transition-colors"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green transition-colors"
           >
             <Plus size={16} /> Aggiungi film
           </button>
         )}
       </div>
 
-      <div className="flex gap-1 mb-6 p-1 bg-tv-sky/5 rounded-2xl w-fit flex-wrap">
-        {tabBtn("catalogo", "Catalogo film", 0)}
+      <div className="flex gap-1 mb-6 p-1 bg-tv-green-deep/5 rounded-2xl w-fit flex-wrap">
+        {tabBtn("catalogo", "Film già visti", 0)}
         {tabBtn("proposte", "Proposte", filmProposals?.length || 0)}
+        {tabBtn("cineteca", "Cineteca", 0)}
         {tabBtn("configurazione", "⚙ Configurazione", 0)}
       </div>
+
+      {subTab === "cineteca" && <Cineteca token={token} />}
 
       {/* ── Catalogo ── */}
       {subTab === "catalogo" && (
