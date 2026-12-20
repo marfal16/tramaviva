@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { VoceRegistro } from "./AdminRegistro";
 import {
   Calendar, ChevronLeft, Check, Clock, Edit2, ExternalLink, Mail, Phone, Search, Send, ShieldCheck,
   Trash2, UserMinus, UserPlus, Users, Wallet, X,
@@ -410,20 +411,14 @@ export const StaffRuoli = ({ api, mioId }) => {
 
           <div className="mt-6">
             {registro === null
-              ? <Bottone onClick={() => api("/admin/registro-azioni?limit=50").then(setRegistro).catch((e) => toast.error(e.message))}>Mostra il registro delle azioni</Bottone>
+              ? <Bottone onClick={() => api("/admin/registro-azioni?limit=30").then((d) => setRegistro(d.voci)).catch((e) => toast.error(e.message))}>Mostra le ultime attività</Bottone>
               : (
                 <>
-                  <h3 className="font-bold text-sm text-tv-green-deep mb-2">Ultime azioni nell'area di gestione</h3>
-                  {registro.length === 0 && <p className="text-sm text-tv-green-deep/50">Nessuna azione registrata.</p>}
-                  <ul className="text-xs space-y-1 max-h-80 overflow-y-auto">
-                    {registro.map((v, i) => (
-                      <li key={i} className="flex gap-2 py-1 border-b border-tv-green-deep/5">
-                        <span className="text-tv-green-deep/50 shrink-0">{new Date(v.at).toLocaleString("it-IT", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-                        <span className="font-bold shrink-0">{v.chi_nome}</span>
-                        <span className="text-tv-green-deep/70 break-all">{v.metodo} {v.percorso.replace(/^\/api/, "")}</span>
-                        {v.esito >= 400 && <span className="text-tv-bordeaux shrink-0">({v.esito})</span>}
-                      </li>
-                    ))}
+                  <h3 className="font-bold text-sm text-tv-green-deep mb-1">Ultime attività dello staff</h3>
+                  <p className="text-xs text-tv-green-deep/60 mb-2">Il registro completo, con i filtri, è nel pannello di gestione: Community → Registro attività.</p>
+                  {registro.length === 0 && <p className="text-sm text-tv-green-deep/50">Nessuna attività registrata.</p>}
+                  <ul className="space-y-2 max-h-96 overflow-y-auto">
+                    {registro.map((v, i) => <VoceRegistro key={`${v.at}-${i}`} v={v} />)}
                   </ul>
                 </>
               )}

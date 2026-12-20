@@ -9,7 +9,7 @@ import re
 from fastapi import FastAPI, Request
 from starlette.middleware.cors import CORSMiddleware
 
-from auth import registra_azione
+from registro import RegistroAttivita
 from core import client, db, logger, make_slug
 from routes import (
     eventi,
@@ -84,15 +84,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Registro delle azioni: ogni modifica fatta dall'area admin (POST, PUT, PATCH, DELETE) viene annotata con chi
-# l'ha fatta e con l'esito. Chi è lo dice la dipendenza `richiede(...)` in auth.py, che lo mette in request.state.
-@app.middleware("http")
-async def registro_azioni_admin(request: Request, call_next):
-    response = await call_next(request)
-    attore = getattr(request.state, "attore", None)
-    if attore and request.method not in ("GET", "HEAD", "OPTIONS"):
-        await registra_azione(attore, request.method, request.url.path, response.status_code)
-    return response
+# Registro delle attività: ogni modifica fatta dallo staff (POST, PUT, PATCH, DELETE) viene annotata in parole
+# semplici: chi, quando, cosa, su quale persona/evento/libro e con quale esito. Vedi registro.py.
+app.add_middleware(RegistroAttivita, fastapi_app=app)
 
 # Cache sulla rete Vercel per i dati pubblici che cambiano di rado: con più visite nello
 # stesso minuto la funzione parte una volta sola e le altre ricevono la copia in cache.

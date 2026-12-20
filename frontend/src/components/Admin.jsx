@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { Logo } from "./Logo";
-import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices, Printer } from "lucide-react";
+import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices, Printer, History } from "lucide-react";
 import CoverSearchWidget from "./CoverSearchWidget";
 import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
@@ -17,6 +17,7 @@ import EventImageFraming from "./EventImageFraming";
 import PrintSignupsModal from "./AdminPrintSignups";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import { StaffRuoli, useApi } from "./Gestione";
+import RegistroAttivita from "./AdminRegistro";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -128,6 +129,7 @@ const NAV_GROUPS = [
       { key: "contacts",   label: "Messaggi",       icon: MessageSquare },
       { key: "missions",   label: "Missioni",        icon: Trophy },
       { key: "staff",      label: "Staff e ruoli",   icon: UserCheck },
+      { key: "registro",   label: "Registro attività", icon: History },
     ],
   },
   {
@@ -156,6 +158,7 @@ const SECTION_PERMS = {
   projects: ["contenuti.gestisci"],
   privacy: ["privacy.gestisci"],
   staff: ["ruoli.gestisci"],
+  registro: ["ruoli.gestisci"],
 };
 // Ricerca per persone: ogni parola scritta deve comparire (in qualsiasi ordine), senza badare
 // a maiuscole e accenti. "annunziata francesca" trova "Francesca Annunziata".
@@ -4255,6 +4258,8 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
             <PrivacyManager token={token} />
           ) : tab === "staff" && can("ruoli.gestisci") ? (
             <div className="max-w-3xl"><StaffRuoli api={apiStaff} mioId={mioId} /></div>
+          ) : tab === "registro" && can("ruoli.gestisci") ? (
+            <RegistroAttivita token={token} />
           ) : tab === "libro-soci" ? (
             <RegistrationsManager
               list={buildSociList(data.registrations || [], data.members || [])}

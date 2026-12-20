@@ -141,10 +141,12 @@ def test_le_modifiche_finiscono_nel_registro(client, account, admin_headers):
     client.post("/api/admin/event-ideas", json={"title": "Idea"}, headers=h)
     client.get("/api/admin/event-ideas", headers=h)  # le letture non si registrano
     client.get("/api/admin/donations", headers=h)    # vietato e in lettura: non si registra
-    voci = client.get("/api/admin/registro-azioni", headers=admin_headers).json()
+    voci = client.get("/api/admin/registro-azioni", headers=admin_headers).json()["voci"]
     assert len(voci) == 1
     assert voci[0]["chi_nome"] == "org2"
     assert voci[0]["metodo"] == "POST" and voci[0]["percorso"] == "/api/admin/event-ideas"
+    assert voci[0]["azione"] == "Aggiunge un'idea per un evento" and voci[0]["area"] == "Eventi"
+    assert voci[0]["dettagli"] == {"titolo": "Idea"}
 
 
 # ---------------------------------------------------------------- Accoglienza (ruolo) e Partner (per evento)
@@ -469,3 +471,80 @@ def test_ricerca_partner_trova_anche_dal_registro(client, db, account, make_memb
     r = client.get(f"/api/admin/events/{ev['id']}/partner/cerca", params={"q": "pio simonetti"}, headers=h)
     assert r.status_code == 200
     assert [(t["email"], t["account"]) for t in r.json()] == [("pio@example.com", True)]
+
+
+# ---------------------------------------------------------------- registro leggibile
+
+def _registro(client, h, **filtri):
+    r = client.get("/api/admin/registro-azioni", params=filtri, headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_registro_descrive_persona_ed_evento(client, db, account, admin_headers, make_event):
+    h, _ = account("org@example.com", ["organizzatore_eventi"])
+    ev = make_event(title="Serata giochi")
+    s = _prenotazione(db, ev, name="Francesca Annunziata")
+    assert client.post(f"/api/admin/event-signups/{s['id']}/confirm", headers=h).status_code == 200
+    assert client.patch(f"/api/admin/event-signups/{s['id']}/payment-status", json={"payment_completed": True},
+                        headers=h).status_code == 200
+    # cancellata: il nome resta nel registro perché viene letto prima
+    assert client.delete(f"/api/admin/event-signups/{s['id']}", headers=h).status_code == 200
+    voci = _registro(client, admin_headers)["voci"]
+    assert [(v["azione"], v["oggetto"]) for v in voci] == [
+        ("Elimina una prenotazione", "Francesca Annunziata — Serata giochi"),
+        ("Cambia lo stato del pagamento di una prenotazione", "Francesca Annunziata — Serata giochi"),
+        ("Conferma una prenotazione", "Francesca Annunziata — Serata giochi"),
+    ]
+    assert voci[1]["dettagli"] == {"pagato": "sì"} and voci[1]["area"] == "Pagamenti"
+    assert all(v["chi_nome"] == "org" and v["esito"] == 200 for v in voci)
+
+
+def test_registro_catalogo_e_donazioni(client, db, account, admin_headers):
+    h, _ = account("tes@example.com", ["tesoreria"])
+    run(db.donations.insert_one({"id": "don-1", "first_name": "Pio", "last_name": "Simonetti",
+                                 "email": "pio@example.com", "amount": 25.0, "status": "pending"}))
+    assert client.put("/api/admin/donations/don-1", json={"status": "paid"}, headers=h).status_code == 200
+    hl, _ = account("libri@example.com", ["referente_libro"])
+    assert client.post("/api/admin/books", json={"title": "Il nome della rosa", "author": "Eco"},
+                       headers=hl).status_code == 200
+    voci = _registro(client, admin_headers)["voci"]
+    libro, donazione = voci[0], voci[1]
+    assert libro["azione"] == "Aggiunge un libro" and libro["area"] == "Club del Libro"
+    assert libro["dettagli"]["titolo"] == "Il nome della rosa" and libro["dettagli"]["autore"] == "Eco"
+    assert donazione["azione"] == "Modifica una donazione"
+    assert donazione["oggetto"] == "Donazione di Pio Simonetti (25 €)"
+    assert donazione["dettagli"] == {"stato": "pagata"}
+
+
+def test_registro_nasconde_i_dati_personali(client, db, account, admin_headers, make_member):
+    h, _ = account("seg@example.com", ["segreteria"])
+    make_member("pio@example.com", id="mem-pio", first_name="Pio", last_name="Simonetti")
+    r = client.put("/api/admin/members/mem-pio", json={"email": "nuova@example.com", "phone": "3331234567",
+                                                       "notes": "va bene"}, headers=h)
+    assert r.status_code == 200
+    v = _registro(client, admin_headers)["voci"][0]
+    assert v["oggetto"] == "Pio Simonetti" and v["azione"] == "Modifica i dati di un socio"
+    assert v["dettagli"] == {"email": "(modificato)", "phone": "(modificato)", "note": "va bene"}
+    assert "3331234567" not in str(v) and "nuova@example.com" not in str(v)
+
+
+def test_registro_annota_anche_i_tentativi_rifiutati(client, account, admin_headers):
+    h, _ = account("acc@example.com", ["accoglienza"])
+    assert client.post("/api/admin/books", json={"title": "X", "author": "Y"}, headers=h).status_code == 403
+    v = _registro(client, admin_headers, solo_rifiutate=True)["voci"]
+    assert len(v) == 1 and v[0]["esito"] == 403 and v[0]["azione"] == "Aggiunge un libro"
+
+
+def test_registro_filtri_e_solo_amministratori(client, db, account, admin_headers):
+    h, uid = account("org@example.com", ["organizzatore_eventi"])
+    client.post("/api/admin/event-ideas", json={"title": "Gita al mare"}, headers=h)
+    client.post("/api/admin/event-ideas", json={"title": "Cena"}, headers=admin_headers)
+    assert _registro(client, admin_headers)["totale"] == 2
+    assert [v["chi_nome"] for v in _registro(client, admin_headers, chi=uid)["voci"]] == ["org"]
+    assert [v["chi_tipo"] for v in _registro(client, admin_headers, chi="password")["voci"]] == ["password"]
+    assert _registro(client, admin_headers, area="Soci")["totale"] == 0
+    assert _registro(client, admin_headers, cerca="idea")["totale"] == 2
+    dati = _registro(client, admin_headers)
+    assert {p["nome"] for p in dati["persone"]} == {"org", "Password condivisa"} and "Prenotazioni" in dati["aree"]
+    assert client.get("/api/admin/registro-azioni", headers=h).status_code == 403

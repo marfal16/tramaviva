@@ -151,7 +151,7 @@ async def require_socio(authorization: Optional[str] = Header(default=None)):
 # - con la vecchia password condivisa (ADMIN_TOKEN), che vale come Amministratore finché non verrà tolta;
 # - con l'account da socio (token JWT) di chi ha almeno un ruolo (vedi permessi.py).
 # Ogni rotta admin chiede un permesso con `richiede(...)`; le azioni che modificano qualcosa finiscono
-# nel registro delle azioni (registra_azione, chiamata da un middleware in server.py).
+# nel registro delle attività (registro.py, un middleware montato in server.py).
 
 _STAFF_USER_FIELDS = {"_id": 0, "id": 1, "name": 1, "email": 1, "roles": 1, "password_changed_at": 1}
 
@@ -275,23 +275,12 @@ REGISTRO_AZIONI_GIORNI = 730  # dopo 2 anni le voci si cancellano da sole (indic
 _registro_index_ready = False
 
 
-async def registra_azione(attore: dict, metodo: str, percorso: str, esito: int) -> None:
+async def prepara_registro() -> None:
+    """Crea (una volta) l'indice che cancella da solo le voci del registro dopo REGISTRO_AZIONI_GIORNI."""
     global _registro_index_ready
-    try:
-        if not _registro_index_ready:
-            await db.registro_azioni.create_index("at", expireAfterSeconds=REGISTRO_AZIONI_GIORNI * 86400)
-            _registro_index_ready = True
-        await db.registro_azioni.insert_one({
-            "at": datetime.now(timezone.utc),
-            "chi_tipo": attore.get("tipo"),
-            "chi_id": attore.get("id"),
-            "chi_nome": attore.get("nome"),
-            "metodo": metodo,
-            "percorso": percorso,
-            "esito": esito,
-        })
-    except Exception as e:  # il registro non deve mai far fallire l'operazione
-        logger.warning(f"Registro azioni non aggiornato: {e}")
+    if not _registro_index_ready:
+        await db.registro_azioni.create_index("at", expireAfterSeconds=REGISTRO_AZIONI_GIORNI * 86400)
+        _registro_index_ready = True
 
 
 def _optional_user_id(authorization: Optional[str]) -> Optional[str]:
