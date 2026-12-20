@@ -12,6 +12,7 @@ import { icsUrl, googleCalendarUrl } from "../utils/calendarUtils";
 import { Calendar as CalendarIcon, Clock, MapPin, Users, ArrowLeft, Share2, Send, Copy, MessageCircle, BookOpen, ArrowRight, Dices, Film } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import { categoryChip, GAMES_CATEGORY } from "../lib/eventCategories";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import PlaceLink from "./PlaceLink";
 import { ThreadsBg } from "./ThreadsBg";
@@ -29,17 +30,6 @@ const fmtDate = (iso) => {
       weekday: "long", day: "numeric", month: "long", year: "numeric",
     });
   } catch { return iso; }
-};
-
-const categoryColor = {
-  "Laboratori Artistici": { bg: "bg-tv-orange", text: "text-tv-green-deep" },
-  "Eventi Sociali": { bg: "bg-tv-green", text: "text-tv-green-deep" },
-  "Passeggiate": { bg: "bg-tv-mint", text: "text-tv-green-deep" },
-  "Screening Salute": { bg: "bg-tv-bordeaux", text: "text-tv-cream" },
-  "Corsi IT": { bg: "bg-tv-sky", text: "text-tv-green-deep" },
-  "Giochi": { bg: "bg-tv-green-deep", text: "text-tv-cream" },
-  "Cineforum": { bg: "bg-tv-sky", text: "text-tv-green-deep" },
-  "Club del Libro": { bg: "bg-[#E8CDD2]", text: "text-tv-bordeaux" },
 };
 
 const isPast = (dateStr) => {
@@ -380,7 +370,6 @@ export const EventoDettaglio = () => {
     );
   }
 
-  const cat = categoryColor[event.category] || { bg: "bg-tv-mint", text: "text-tv-green-deep" };
   const past = isPast(event.date);
   const inLoco = event.contributo_note === "Da versare direttamente alla struttura";
   const payNow = event.contributo > 0 && !inLoco;
@@ -441,7 +430,7 @@ export const EventoDettaglio = () => {
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`inline-block px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${cat.bg} ${cat.text}`}
+                    className={`inline-block px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${categoryChip(event.category)}`}
                     data-testid="event-detail-category"
                   >
                     {event.category}
@@ -497,7 +486,7 @@ export const EventoDettaglio = () => {
               )}
 
               {/* La Trama è Tratta: rimando al club e "Porto io" */}
-              {event.category === "Giochi" && (
+              {event.category === GAMES_CATEGORY && (
                 <>
                   <Link
                     to="/la-trama-e-tratta"

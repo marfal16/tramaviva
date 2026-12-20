@@ -47,6 +47,8 @@ const SITEMAP_PAGES = [
   ['/cineforum/cineteca', '0.5'],
   ['/la-trama-e-tratta', '0.8'],
   ['/la-trama-e-tratta/ludoteca', '0.5'],
+  ['/tramonti', '0.8'],
+  ['/bar-dello-sport', '0.6'],
   ['/iscrizione', '0.6'],
   ['/supportaci', '0.6'],
   ['/privacy-policy', '0.2'],

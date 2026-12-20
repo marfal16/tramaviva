@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import {
-  Wine, Mountain, Stethoscope, Laptop, Heart, Palette, Users, Sparkles,
+  Wine, Mountain, Stethoscope, Laptop, Heart, Palette, Users, Sparkles, BookOpen, Scissors, ShieldPlus, Leaf, Film, Briefcase, Bus, Fish, UtensilsCrossed,
   ArrowLeft, ArrowRight, ExternalLink, Calendar as CalendarIcon, X, ChevronLeft, ChevronRight, Instagram,
 } from "lucide-react";
 import Navbar from "./Navbar";
@@ -10,6 +10,9 @@ import Footer from "./Footer";
 import { isPast, EventCard } from "./Eventi";
 import { fetchEvents } from "../lib/eventsApi";
 import { cdnThumb } from "../lib/imageTools";
+import { CLUBS_CONFIG } from "../clubsConfig";
+
+import UramakiIcon from "./UramakiIcon";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -23,6 +26,16 @@ export const PROJECT_ICONS = {
   palette: { label: "Tavolozza", Icon: Palette },
   users: { label: "Persone", Icon: Users },
   sparkles: { label: "Scintille", Icon: Sparkles },
+  book: { label: "Libro", Icon: BookOpen },
+  scissors: { label: "Forbici", Icon: Scissors },
+  shield: { label: "Scudo", Icon: ShieldPlus },
+  leaf: { label: "Foglia", Icon: Leaf },
+  film: { label: "Pellicola", Icon: Film },
+  briefcase: { label: "Valigetta", Icon: Briefcase },
+  bus: { label: "Pullman", Icon: Bus },
+  fish: { label: "Pesce", Icon: Fish },
+  sushi: { label: "Uramaki", Icon: UramakiIcon },
+  utensils: { label: "Posate", Icon: UtensilsCrossed },
 };
 
 export const PROJECT_COLORS = {
@@ -30,7 +43,12 @@ export const PROJECT_COLORS = {
   bordeaux: { label: "Bordeaux", bg: "bg-tv-bordeaux", text: "text-tv-cream", chip: "bg-tv-cream/15" },
   orange: { label: "Arancione", bg: "bg-tv-orange", text: "text-tv-green-deep", chip: "bg-tv-green-deep/10" },
   sky: { label: "Azzurro", bg: "bg-tv-sky", text: "text-tv-green-deep", chip: "bg-tv-green-deep/10" },
+  deep: { label: "Verde scuro", bg: "bg-tv-green-deep", text: "text-tv-cream", chip: "bg-tv-cream/15" },
+  mint: { label: "Menta", bg: "bg-tv-mint", text: "text-tv-green-deep", chip: "bg-tv-green-deep/10" },
 };
+
+// Dove porta la scheda: la pagina che il progetto ha già nel sito (es. /cineforum), altrimenti la sua pagina progetto
+export const projectHref = (p) => (p.page_url && p.page_url.startsWith("/") && !p.page_url.startsWith("//") ? p.page_url : `/progetti/${p.slug}`);
 
 const iconOf = (key) => (PROJECT_ICONS[key] || PROJECT_ICONS.sparkles).Icon;
 const colorOf = (key) => PROJECT_COLORS[key] || PROJECT_COLORS.green;
@@ -48,7 +66,8 @@ const fmtLongDay = (iso) => new Date(iso).toLocaleDateString("it-IT", { weekday:
 const byDateAsc = (a, b) => new Date(a.date) - new Date(b.date) || String(a.time || "").localeCompare(String(b.time || ""));
 const projectEvents = (project, events) => {
   const cats = project?.event_categories || [];
-  const mine = (events || []).filter((e) => cats.includes(e.category));
+  // eventi del progetto (categoria = nome del progetto) e quelli degli altri progetti o club che mostra
+  const mine = (events || []).filter((e) => e.category === project?.title || cats.includes(e.category));
   const upcoming = mine.filter((e) => !isPast(e.date)).sort(byDateAsc);
   const past = mine.filter((e) => isPast(e.date)).sort((a, b) => byDateAsc(b, a));
   return { upcoming, past };
@@ -80,6 +99,11 @@ const topicLinkLabel = (t) => {
   return name && name.length <= 40 ? `Scopri ${name}` : "Scopri di più";
 };
 
+const pillLight =
+  "inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-white text-tv-green-deep border border-tv-green-deep/15 hover:bg-tv-sky/30 transition-colors";
+const pillDark =
+  "inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 transition-colors";
+
 const Shell = ({ children }) => (
   <div className="App bg-tv-cream min-h-screen">
     <Navbar />
@@ -90,102 +114,266 @@ const Shell = ({ children }) => (
   </div>
 );
 
-// ---------- Elenco dei progetti: /progetti ----------
+// ---------- Elenco dei progetti per ambito: /progetti ----------
+// Ogni ambito racconta cosa ci sta a cuore; sotto, i progetti con cui lo mettiamo in pratica.
+// Un progetto compare per intero nel suo ambito principale (il primo) e come rimando negli altri.
+
+// Scheda di un progetto dentro un ambito: foto (o colore) a sinistra, testo a destra
+const ProjectCard = ({ p, events }) => {
+  const Icon = iconOf(p.icon);
+  const c = colorOf(p.color);
+  // undefined = date non ancora arrivate (non si mostra nulla), null = nessuna data in programma.
+  // Con gli eventi in secondo piano (es. la Bottega) la scheda non annuncia date.
+  // Senza categorie di eventi collegate (es. i club con la loro pagina) non si parla di date.
+  const hasEvents = (p.event_categories || []).length > 0 || (events || []).some((e) => e.category === p.title);
+  const next = events && hasEvents && !p.events_secondary ? projectEvents(p, events).upcoming[0] || null : undefined;
+  return (
+    <Link
+      to={projectHref(p)}
+      data-testid={`project-card-${p.slug}`}
+      className={`${c.bg} ${c.text} group flex flex-col rounded-[2rem] overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-[0_8px_30px_-12px_rgba(5,47,23,0.35)]`}
+    >
+      {p.cover_url && (
+        <div className="h-32 overflow-hidden bg-tv-green-deep/10">
+          <img
+            src={cdnThumb(p.cover_url, 600)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+          />
+        </div>
+      )}
+      <div className="flex-1 flex flex-col p-5 md:p-6">
+        {p.tag && <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">{p.tag}</span>}
+        <div className={`${p.tag ? "mt-2" : ""} flex items-center gap-3`}>
+          <span className={`w-10 h-10 rounded-xl ${c.chip} flex items-center justify-center shrink-0`}>
+            <Icon size={20} strokeWidth={2.2} aria-hidden="true" />
+          </span>
+          <h4 className="font-display font-black text-xl leading-tight">{p.title}</h4>
+        </div>
+        {p.summary && <p className="mt-3 text-sm leading-snug">{p.summary}</p>}
+        <div className="mt-auto pt-4 flex flex-wrap items-center justify-between gap-2">
+          {next ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold opacity-85">
+              <CalendarIcon size={13} aria-hidden="true" /> Prossimo: {fmtDay(next.date)}
+            </span>
+          ) : <span />}
+          <span className="inline-flex items-center gap-1.5 text-sm font-bold">
+            Scopri il progetto <ArrowRight size={14} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+};
+
+// Scheda di un club: bianca, per distinguerla dai progetti colorati. Mostra la prossima data della sua categoria.
+const ClubCard = ({ club, events }) => {
+  const Icon = club.icon;
+  const next = events
+    ? events.filter((e) => e.category === club.eventCategory && !isPast(e.date)).sort(byDateAsc)[0] || null
+    : undefined;
+  return (
+    <Link
+      to={club.path}
+      data-testid={`club-card-${club.key}`}
+      className="group flex flex-col rounded-[2rem] bg-white border border-tv-green-deep/10 p-5 md:p-6 text-tv-green-deep transition-all hover:-translate-y-0.5 hover:border-tv-green-deep/25 hover:shadow-[0_8px_30px_-12px_rgba(5,47,23,0.18)]"
+    >
+      <div className="flex items-center gap-3">
+        <span className="w-10 h-10 rounded-xl bg-tv-green-deep/[0.06] flex items-center justify-center shrink-0">
+          <Icon size={20} className={club.iconColor} aria-hidden="true" />
+        </span>
+        <h4 className="font-display font-black text-xl leading-tight">{club.label}</h4>
+      </div>
+      {club.summary && <p className="mt-3 text-sm text-tv-green-deep/75 leading-snug">{club.summary}</p>}
+      <div className="mt-auto pt-4 flex flex-wrap items-center justify-between gap-2">
+        {next ? (
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-tv-green-deep/80">
+            <CalendarIcon size={13} aria-hidden="true" /> Prossimo: {fmtDay(next.date)}
+          </span>
+        ) : <span />}
+        <span className="inline-flex items-center gap-1.5 text-sm font-bold">
+          Entra nel club <ArrowRight size={14} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </div>
+    </Link>
+  );
+};
+
+// Un ambito: a sinistra cosa ci sta a cuore, a destra i progetti (misure concrete) e i club (gruppi di persone)
+const AmbitoSection = ({ ambito, main, also, clubs, events }) => {
+  const Icon = iconOf(ambito.icon);
+  const c = colorOf(ambito.color);
+  const headingId = `ambito-${ambito.slug}-titolo`;
+  return (
+    <section
+      id={ambito.slug}
+      aria-labelledby={headingId}
+      data-testid={`ambito-${ambito.slug}`}
+      className="scroll-mt-32 grid lg:grid-cols-12 gap-5 md:gap-6 lg:items-start"
+    >
+      <div className={`${c.bg} ${c.text} lg:col-span-5 lg:sticky lg:top-28 rounded-[2.5rem] p-7 md:p-10`}>
+        <div className="flex items-center gap-3">
+          <span className={`w-12 h-12 rounded-2xl ${c.chip} flex items-center justify-center`}>
+            <Icon size={24} strokeWidth={2.2} aria-hidden="true" />
+          </span>
+          <h2 id={headingId} className="font-display font-black text-2xl md:text-3xl leading-none">{ambito.name}</h2>
+        </div>
+        {ambito.heart_title && (
+          <>
+            <div className="mt-8 text-[11px] font-bold uppercase tracking-[0.25em] opacity-80">Cosa ci sta a cuore</div>
+            <p className="mt-2 font-display font-black text-2xl md:text-[1.75rem] leading-tight">{ambito.heart_title}</p>
+          </>
+        )}
+        {ambito.heart_text && (
+          <div className="mt-4 space-y-3 text-[15px] md:text-base leading-relaxed opacity-95">
+            {paragraphs(ambito.heart_text).map((t, i) => <p key={i} className="whitespace-pre-line"><Linkified text={t} /></p>)}
+          </div>
+        )}
+      </div>
+
+      <div className="lg:col-span-7">
+        <h3 className="text-xs font-bold uppercase tracking-[0.3em] text-tv-bordeaux mb-4 lg:mt-3">I progetti</h3>
+        {/* progetti (colorati) e club (bianchi) insieme, schede della stessa misura */}
+        {main.length + clubs.length > 0 && (
+          <div className="grid sm:grid-cols-2 gap-4" data-testid={`ambito-${ambito.slug}-schede`}>
+            {main.map((p) => <ProjectCard key={p.id} p={p} events={events} />)}
+            {clubs.map((cl) => <ClubCard key={cl.key} club={cl} events={events} />)}
+          </div>
+        )}
+        {main.length === 0 && (
+          // Ambito senza progetti: non un vuoto, ma un invito
+          <div className={`${clubs.length ? "mt-4 " : ""}rounded-[2rem] border-2 border-dashed border-tv-green-deep/20 p-6 md:p-8 text-tv-green-deep`}>
+            <div className="font-display font-black text-xl">{also.length > 0 ? "Per ora ci arriviamo con altri progetti" : "Qui stiamo ancora tessendo"}</div>
+            <p className="mt-2 text-tv-green-deep/75 leading-relaxed">
+              Un progetto dedicato a questo ambito non c'è ancora. Hai un'idea o vuoi darci una mano?
+            </p>
+            <Link to="/#contatti" className={`mt-4 ${pillDark}`}>
+              Scrivici <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+        {also.length > 0 && (
+          <div className="mt-5">
+            <div className="text-xs font-bold text-tv-green-deep/70 mb-2">Ne parliamo anche in</div>
+            <div className="flex flex-wrap gap-2">
+              {also.map((p) => {
+                const PIcon = iconOf(p.icon);
+                return (
+                  <Link key={p.id} to={projectHref(p)} className={pillLight}>
+                    <PIcon size={15} aria-hidden="true" /> {p.title} <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
+
 export const ProgettiPage = () => {
   const [projects, setProjects] = useState(null);
+  const [ambiti, setAmbiti] = useState(null);
   const [error, setError] = useState(false);
   const [events, setEvents] = useState(null); // null = ancora in arrivo: le date non si mostrano
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    // con un'ancora (/progetti#cultura) si arriva all'ambito, quando la pagina è pronta
+    if (!window.location.hash) window.scrollTo(0, 0);
     axios.get(`${API}/projects`).then((r) => setProjects(r.data)).catch(() => setError(true));
+    axios.get(`${API}/ambiti`).then((r) => setAmbiti(r.data)).catch(() => setAmbiti([]));
     fetchEvents().then((d) => setEvents(Array.isArray(d) ? d : [])).catch(() => setEvents([]));
   }, []);
 
+  const ready = projects !== null && ambiti !== null;
+  useEffect(() => {
+    if (!ready || !window.location.hash) return;
+    const el = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+    if (el) el.scrollIntoView();
+  }, [ready]);
+
+  const known = new Set((ambiti || []).map((a) => a.slug));
+  const primaryOf = (p) => (p.ambiti || []).find((a) => known.has(a));
+  const orphans = (projects || []).filter((p) => !primaryOf(p));
+
   return (
     <Shell>
-      <div className="flex items-end justify-between flex-wrap gap-6 mb-12">
-        <div>
+      <div className="grid md:grid-cols-12 gap-x-10 gap-y-6 items-end mb-10">
+        <div className="md:col-span-7">
           <div className="text-xs font-bold uppercase tracking-[0.3em] text-tv-bordeaux mb-4">Cosa facciamo</div>
           <h1 className="font-display font-black text-4xl md:text-5xl lg:text-6xl leading-[0.95] text-tv-green-deep">
-            I nostri progetti
+            Ambiti e progetti
           </h1>
         </div>
-        <p className="max-w-sm text-tv-green-deep/75 text-base">
-          Le nostre attività variano, ma la trama resta la stessa: farti incontrare persone vere,
-          fuori dallo schermo. Scegli un progetto per scoprire di più.
+        <p className="md:col-span-5 text-tv-green-deep/80 text-base md:text-lg leading-relaxed">
+          Ci muoviamo in {ambiti && ambiti.length > 0 ? `${ambiti.length} ambiti` : "diversi ambiti"}. Per ognuno raccontiamo
+          cosa ci sta a cuore e cosa facciamo in concreto: i progetti che realizziamo o promuoviamo e i club in cui i soci si ritrovano.
         </p>
       </div>
 
       {error ? (
         <p className="text-tv-green-deep/75">Non siamo riusciti a caricare i progetti. Riprova tra poco.</p>
-      ) : projects === null ? (
-        // Card vuote della stessa forma: quando arrivano i progetti la pagina non salta
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6" data-testid="progetti-loading">
+      ) : !ready ? (
+        // Blocchi vuoti della stessa forma: quando arrivano i dati la pagina non salta
+        <div className="space-y-6" data-testid="progetti-loading">
           <span className="sr-only" role="status">Caricamento dei progetti…</span>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} aria-hidden="true" className="rounded-[2rem] bg-tv-green-deep/[0.06] min-h-[260px] p-7 md:p-8 flex flex-col animate-pulse">
-              <div className="w-8 h-8 rounded-lg bg-tv-green-deep/10" />
-              <div className="mt-6 h-7 w-2/3 rounded-full bg-tv-green-deep/10" />
-              <div className="mt-4 h-4 w-full rounded-full bg-tv-green-deep/[0.07]" />
-              <div className="mt-2 h-4 w-4/5 rounded-full bg-tv-green-deep/[0.07]" />
-              <div className="mt-auto h-4 w-32 rounded-full bg-tv-green-deep/10" />
+          {[0, 1].map((i) => (
+            <div key={i} aria-hidden="true" className="grid lg:grid-cols-12 gap-6 animate-pulse">
+              <div className="lg:col-span-5 rounded-[2.5rem] bg-tv-green-deep/[0.06] min-h-[300px]" />
+              <div className="lg:col-span-7 rounded-[2rem] bg-tv-green-deep/[0.06] min-h-[200px] lg:mt-10" />
             </div>
           ))}
         </div>
-      ) : projects.length === 0 ? (
-        <p className="text-tv-green-deep/75">I progetti arrivano presto.</p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6" data-testid="progetti-griglia">
-          {projects.map((p) => {
-            const Icon = iconOf(p.icon);
-            const c = colorOf(p.color);
-            const cover = p.cover_url ? { src: cdnThumb(p.cover_url, 900) } : null;
-            // undefined = date non ancora arrivate (non si mostra nulla), null = nessuna data in programma
-            // Con gli eventi in secondo piano (es. la Bottega) la scheda non annuncia date
-            const next = events && !p.events_secondary ? projectEvents(p, events).upcoming[0] || null : undefined;
-            return (
-              <Link
-                key={p.id}
-                to={`/progetti/${p.slug}`}
-                data-testid={`project-card-${p.slug}`}
-                className={`${c.bg} ${c.text} group rounded-[2rem] overflow-hidden flex flex-col min-h-[260px] transition-all duration-500 hover:-translate-y-1.5 hover:shadow-[0_18px_40px_-18px_rgba(5,47,23,0.45)]`}
-              >
-                {cover && (
-                  <div className="h-44 md:h-52 overflow-hidden bg-tv-green-deep/10">
-                    <img
-                      src={cover.src}
-                      alt=""
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    />
-                  </div>
-                )}
-                <div className="p-7 md:p-8 flex flex-col grow">
-                  <div className="flex items-center justify-between gap-3">
-                    <Icon size={32} strokeWidth={2.2} aria-hidden="true" />
-                    {p.tag && <span className="text-xs font-bold uppercase tracking-wider text-right">{p.tag}</span>}
-                  </div>
-                  <h2 className="mt-6 font-display font-black text-2xl md:text-3xl leading-tight">{p.title}</h2>
-                  {p.summary && <p className="mt-2 text-sm md:text-base leading-snug">{p.summary}</p>}
-                  {next !== undefined && (
-                    <span className={`mt-5 self-start inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold ${c.chip}`}>
-                      <CalendarIcon size={13} aria-hidden="true" />
-                      {next ? <>Prossimo: {fmtDay(next.date)}</> : "Nuove date in arrivo"}
-                    </span>
-                  )}
-                  <span className="mt-auto pt-6 inline-flex items-center gap-2 font-bold text-sm">
-                    Scopri il progetto
-                    <ArrowRight size={16} aria-hidden="true" className="transition-transform group-hover:translate-x-1" />
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      )}
+        <>
+          {/* Indice degli ambiti */}
+          {ambiti.length > 0 && (
+            <nav aria-label="Ambiti" className="mb-12 md:mb-16 flex flex-wrap gap-2" data-testid="ambiti-indice">
+              {ambiti.map((a) => {
+                const AIcon = iconOf(a.icon);
+                const c = colorOf(a.color);
+                return (
+                  <a key={a.slug} href={`#${a.slug}`} className={`${c.bg} ${c.text} inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-bold transition-transform hover:-translate-y-0.5`}>
+                    <AIcon size={15} aria-hidden="true" /> {a.name}
+                  </a>
+                );
+              })}
+            </nav>
+          )}
 
+          <div className="space-y-16 md:space-y-24" data-testid="progetti-griglia">
+            {ambiti.map((a) => (
+              <AmbitoSection
+                key={a.slug}
+                ambito={a}
+                main={projects.filter((p) => primaryOf(p) === a.slug)}
+                also={projects.filter((p) => primaryOf(p) !== a.slug && (p.ambiti || []).includes(a.slug))}
+                clubs={CLUBS_CONFIG.filter((c) => (c.ambiti || []).includes(a.slug))}
+                events={events}
+              />
+            ))}
+
+            {/* Progetti non ancora collegati a un ambito: non spariscono */}
+            {orphans.length > 0 && (
+              <section aria-labelledby="altri-progetti-titolo">
+                <h2 id="altri-progetti-titolo" className="font-display font-black text-2xl md:text-3xl text-tv-green-deep mb-6">
+                  {ambiti.length > 0 ? "Altri progetti" : "I nostri progetti"}
+                </h2>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {orphans.map((p) => <ProjectCard key={p.id} p={p} events={events} />)}
+                </div>
+              </section>
+            )}
+
+            {projects.length === 0 && ambiti.length === 0 && (
+              <p className="text-tv-green-deep/75">I progetti arrivano presto.</p>
+            )}
+          </div>
+        </>
+      )}
     </Shell>
   );
 };
@@ -407,10 +595,6 @@ const ProjectPhotos = ({ slug }) => {
 
 // ---------- Pagina di un progetto: /progetti/:slug ----------
 const INSTAGRAM_URL = "https://www.instagram.com/tramavivaaps/";
-const pillLight =
-  "inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-white text-tv-green-deep border border-tv-green-deep/15 hover:bg-tv-sky/30 transition-colors";
-const pillDark =
-  "inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 transition-colors";
 
 // Riquadro nella copertina: la prima cosa che chi arriva vuole sapere è quando può esserci
 const NextUp = ({ ev, total }) => {
@@ -502,6 +686,7 @@ export const ProgettoDettaglio = () => {
   const { slug } = useParams();
   const [project, setProject] = useState(undefined); // undefined = sta caricando, null = non esiste
   const [others, setOthers] = useState([]);
+  const [ambiti, setAmbiti] = useState([]);
   const [events, setEvents] = useState(null); // null = ancora in arrivo
 
   useEffect(() => {
@@ -512,6 +697,7 @@ export const ProgettoDettaglio = () => {
       .then((r) => { if (alive) setProject(r.data); })
       .catch(() => { if (alive) setProject(null); });
     axios.get(`${API}/projects`).then((r) => { if (alive) setOthers(r.data.filter((p) => p.slug !== slug)); }).catch(() => {});
+    axios.get(`${API}/ambiti`).then((r) => { if (alive) setAmbiti(r.data); }).catch(() => {});
     fetchEvents()
       .then((d) => { if (alive) setEvents(Array.isArray(d) ? d : []); })
       .catch(() => { if (alive) setEvents([]); });
@@ -540,8 +726,11 @@ export const ProgettoDettaglio = () => {
     );
   }
 
+  if (projectHref(project) !== `/progetti/${project.slug}`) return <Navigate to={projectHref(project)} replace />;
+
   const Icon = iconOf(project.icon);
   const c = colorOf(project.color);
+  const myAmbiti = (project.ambiti || []).map((sl) => ambiti.find((a) => a.slug === sl)).filter(Boolean);
   const topics = (project.topics || []).filter((t) => t.title || t.text || t.image_url);
   const { upcoming, past } = projectEvents(project, events || []);
   const cover = project.cover_url ? { src: cdnThumb(project.cover_url, 1400) } : null;
@@ -555,24 +744,40 @@ export const ProgettoDettaglio = () => {
 
   return (
     <Shell>
-      <Link
-        to="/progetti"
-        data-testid="progetto-back-link"
-        className="inline-flex items-center gap-2 text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep mb-8"
-      >
-        <ArrowLeft size={16} aria-hidden="true" /> Tutti i progetti
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-8">
+        <Link
+          to="/progetti"
+          data-testid="progetto-back-link"
+          className="inline-flex items-center gap-2 text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep"
+        >
+          <ArrowLeft size={16} aria-hidden="true" /> Tutti i progetti
+        </Link>
+        {myAmbiti.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" data-testid="progetto-ambiti">
+            <span className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/70">{myAmbiti.length > 1 ? "Ambiti" : "Ambito"}</span>
+            {myAmbiti.map((a) => {
+              const AIcon = iconOf(a.icon);
+              const ac = colorOf(a.color);
+              return (
+                <Link key={a.slug} to={`/progetti#${a.slug}`} className={`${ac.bg} ${ac.text} inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold hover:opacity-90`}>
+                  <AIcon size={13} aria-hidden="true" /> {a.name}
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Copertina */}
       <section className={`${c.bg} ${c.text} rounded-[2.5rem] overflow-hidden grid ${cover ? "md:grid-cols-2" : ""}`}>
         <div className="p-8 md:p-12 flex flex-col justify-center">
-          <div className="flex items-center gap-3">
-            <span className={`w-12 h-12 rounded-2xl ${c.chip} flex items-center justify-center`}>
-              <Icon size={26} strokeWidth={2.2} aria-hidden="true" />
+          {project.tag && <span className="text-xs font-bold uppercase tracking-wider">{project.tag}</span>}
+          <div className={`${project.tag ? "mt-4" : ""} flex items-center gap-4`}>
+            <span className={`w-12 h-12 md:w-14 md:h-14 shrink-0 rounded-2xl ${c.chip} flex items-center justify-center`}>
+              <Icon size={28} strokeWidth={2.2} aria-hidden="true" />
             </span>
-            {project.tag && <span className="text-xs font-bold uppercase tracking-wider">{project.tag}</span>}
+            <h1 className="font-display font-black text-4xl md:text-5xl lg:text-6xl leading-[0.95]">{project.title}</h1>
           </div>
-          <h1 className="mt-6 font-display font-black text-4xl md:text-5xl lg:text-6xl leading-[0.95]">{project.title}</h1>
           {project.summary && <p className="mt-5 text-base md:text-lg max-w-xl leading-snug">{project.summary}</p>}
           {upcoming[0] && !secondary && <NextUp ev={upcoming[0]} total={upcoming.length} />}
         </div>
@@ -651,7 +856,7 @@ export const ProgettoDettaglio = () => {
               return (
                 <Link
                   key={p.id}
-                  to={`/progetti/${p.slug}`}
+                  to={projectHref(p)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-bold bg-white text-tv-green-deep border border-tv-green-deep/10 hover:bg-tv-sky/30 transition-colors"
                 >
                   <OIcon size={15} aria-hidden="true" /> {p.title}

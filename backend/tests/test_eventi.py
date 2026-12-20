@@ -252,7 +252,7 @@ def test_cancellazione_link_inventato(client):
 # ---------------------------------------------------------------- creazione evento da admin
 
 def test_admin_crea_evento(client, db, admin_headers):
-    body = {"title": "Serata giochi", "category": "Giochi", "date": "2099-03-01", "time": "20:30",
+    body = {"title": "Serata giochi", "category": "La Trama è Tratta", "date": "2099-03-01", "time": "20:30",
             "location": "Sede", "description": "Giochi da tavolo", "spots": 12}
     r = client.post("/api/admin/events", json=body, headers=admin_headers)
     assert r.status_code == 200, r.text

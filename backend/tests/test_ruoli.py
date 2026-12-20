@@ -163,8 +163,8 @@ def _prenotazione(db, ev, **campi):
 
 @pytest.fixture
 def due_serate(db, make_event):
-    giochi = make_event(category="Giochi", title="Serata giochi")
-    aperitivo = make_event(category="Eventi Sociali", title="Aperitivo")
+    giochi = make_event(category="La Trama è Tratta", title="Serata giochi")
+    aperitivo = make_event(category="Incontri & Eventi", title="Aperitivo")
     _prenotazione(db, giochi)
     _prenotazione(db, giochi, id="attesa", name="In attesa", is_waitlist=True)
     _prenotazione(db, aperitivo)

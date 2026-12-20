@@ -1,4 +1,5 @@
 """Pagina Progetti e gallerie fotografiche degli eventi."""
+import re
 import uuid
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field, field_validator
@@ -12,9 +13,10 @@ router = APIRouter(prefix="/api")
 
 # Ogni progetto ha una scheda (titolo, colore, icona, foto) e una pagina con introduzione e "argomenti"
 # (titolo + testo + foto + link). Le foto sono su Cloudinary: nel database restano solo gli indirizzi.
-PROJECT_ICONS = ["wine", "mountain", "stethoscope", "laptop", "heart", "palette", "users", "sparkles"]
+PROJECT_ICONS = ["wine", "mountain", "stethoscope", "laptop", "heart", "palette", "users", "sparkles",
+                 "book", "scissors", "shield", "leaf", "film", "briefcase", "bus", "fish", "sushi", "utensils"]
 
-PROJECT_COLORS = ["green", "bordeaux", "orange", "sky"]
+PROJECT_COLORS = ["green", "bordeaux", "orange", "sky", "deep", "mint"]
 
 class ProjectTopic(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), max_length=64)
@@ -37,9 +39,15 @@ class ProjectIn(BaseModel):
     icon: str = "sparkles"
     color: str = "green"
     cover_url: Optional[str] = Field(default=None, max_length=600)
+    # Pagina del sito che ha già il progetto (es. /cineforum): se c'è, la scheda porta lì invece che a /progetti/slug
+    page_url: Optional[str] = Field(default=None, max_length=200)
     intro_title: str = Field(default="", max_length=150)
     intro_text: str = Field(default="", max_length=8000)
+    # Gli eventi del progetto sono quelli con categoria = nome del progetto. Qui si sceglie di mostrare in pagina
+    # anche gli eventi di altri progetti o club (es. la Bottega mostra i Laboratori Artistici).
     event_categories: List[str] = Field(default_factory=list, max_length=10)
+    # Ambiti d'azione a cui appartiene il progetto (slug): il primo è quello principale
+    ambiti: List[str] = Field(default_factory=list, max_length=10)
     topics: List[ProjectTopic] = Field(default_factory=list, max_length=30)
     # Progetti come la Bottega, dove contano prima gli argomenti (le vetrine) e gli eventi sono un di più:
     # niente «Prossimo appuntamento» in copertina e nella scheda, eventi in fondo alla pagina.
@@ -53,6 +61,17 @@ class ProjectIn(BaseModel):
     def _check_cover(cls, v):
         return _clean_http_url(v)
 
+    @field_validator("page_url")
+    @classmethod
+    def _check_page(cls, v):
+        # solo indirizzi interni al sito: /cineforum sì, //altrosito o https://... no
+        v = (v or "").strip()
+        if not v:
+            return None
+        if not re.fullmatch(r"/[A-Za-z0-9\-_/#?=&.%]*", v) or v.startswith("//"):
+            raise ValueError("La pagina deve essere un indirizzo del sito che inizia con /, per esempio /cineforum")
+        return v
+
     @field_validator("icon")
     @classmethod
     def _check_icon(cls, v):
@@ -62,6 +81,16 @@ class ProjectIn(BaseModel):
     @classmethod
     def _check_color(cls, v):
         return v if v in PROJECT_COLORS else "green"
+
+    @field_validator("ambiti")
+    @classmethod
+    def _check_ambiti(cls, v):
+        out = []
+        for a in v:
+            a = str(a).strip()[:80]
+            if a and a not in out:
+                out.append(a)
+        return out
 
 class ProjectOrder(BaseModel):
     ids: List[str] = Field(max_length=100)
@@ -128,7 +157,8 @@ async def _ensure_projects_seed():
 
 @router.get("/projects")
 async def list_projects():
-    await _ensure_projects_seed()
+    await _ensure_ambiti_seed()
+    await ensure_categorie_eventi()
     return await db.projects.find(
         {"published": True}, {"_id": 0, "topics": 0, "intro_text": 0}
     ).sort("order", 1).to_list(100)
@@ -143,7 +173,8 @@ async def get_project(slug: str):
 
 @router.get("/admin/projects", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_list_projects():
-    await _ensure_projects_seed()
+    await _ensure_ambiti_seed()
+    await ensure_categorie_eventi()
     return await db.projects.find({}, {"_id": 0}).sort("order", 1).to_list(100)
 
 @router.post("/admin/projects/upload-image", dependencies=[Depends(richiede("contenuti.gestisci"))])
@@ -164,6 +195,7 @@ async def admin_reorder_projects(body: ProjectOrder):
 @router.post("/admin/projects", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_create_project(body: ProjectIn):
     await _ensure_projects_seed()
+    await _nome_libero(body.title)
     base = make_slug(body.title)
     slug, n = base, 2
     while await db.projects.find_one({"slug": slug}, {"_id": 0, "id": 1}):
@@ -175,13 +207,32 @@ async def admin_create_project(body: ProjectIn):
     await db.projects.insert_one(dict(doc))
     return doc
 
+# Il nome di un progetto è anche la categoria dei suoi eventi: non può essere quello di un altro progetto o di un club
+_NOMI_CLUB = {"club del libro", "cineforum", "la trama è tratta", "tramonti", "bar dello sport"}
+
+
+async def _nome_libero(title: str, project_id: str = ""):
+    t = (title or "").strip()
+    if t.lower() in _NOMI_CLUB:
+        raise HTTPException(status_code=400, detail="Questo nome è già di un club: scegline un altro")
+    for p in await db.projects.find({"id": {"$ne": project_id}}, {"_id": 0, "title": 1}).to_list(200):
+        if (p.get("title") or "").strip().lower() == t.lower():
+            raise HTTPException(status_code=400, detail="C'è già un progetto con questo nome")
+
+
 @router.put("/admin/projects/{project_id}", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_update_project(project_id: str, body: ProjectIn):
     # l'indirizzo (slug) resta quello iniziale, così i link già condivisi continuano a funzionare
     update = {**body.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}
+    before = await db.projects.find_one({"id": project_id}, {"_id": 0, "title": 1})
+    if not before:
+        raise HTTPException(status_code=404, detail="Progetto non trovato")
+    if body.title != before.get("title"):
+        await _nome_libero(body.title, project_id)
     res = await db.projects.update_one({"id": project_id}, {"$set": update})
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Progetto non trovato")
+    await _rinomina_categoria(before.get("title"), body.title)
     return await db.projects.find_one({"id": project_id}, {"_id": 0})
 
 @router.delete("/admin/projects/{project_id}", dependencies=[Depends(richiede("contenuti.gestisci"))])
@@ -189,6 +240,286 @@ async def admin_delete_project(project_id: str):
     res = await db.projects.delete_one({"id": project_id})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Progetto non trovato")
+    return {"ok": True}
+
+# ----- Ambiti d'azione -----
+# Gli ambiti dicono cosa sta a cuore all'associazione (Socialità, Cultura...); i progetti mostrano cosa facciamo
+# in concreto in ciascuno. Nella pagina /progetti ogni ambito ha il suo racconto e, sotto, i suoi progetti.
+class AmbitoIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    icon: str = "sparkles"
+    color: str = "green"
+    heart_title: str = Field(default="", max_length=150)   # «Cosa ci sta a cuore», in una frase
+    heart_text: str = Field(default="", max_length=4000)
+
+    @field_validator("icon")
+    @classmethod
+    def _check_icon(cls, v):
+        return v if v in PROJECT_ICONS else "sparkles"
+
+    @field_validator("color")
+    @classmethod
+    def _check_color(cls, v):
+        return v if v in PROJECT_COLORS else "green"
+
+# Testi di partenza: sono una bozza, si cambiano dall'admin (scheda Progetti, «Ambiti»).
+_DEFAULT_AMBITI = [
+    {
+        "slug": "socialita", "name": "Socialità", "icon": "users", "color": "green",
+        "heart_title": "Non immagini quante persone fantastiche abitano vicino a te",
+        "heart_text": "Viviamo in un tempo pieno di connessioni e povero di incontri. Per noi le relazioni sono la prima forma di benessere: per questo creiamo occasioni semplici per ritrovarsi di persona, conoscersi e sentirsi parte di una comunità.\n\nCi sta a cuore che chi arriva da solo trovi subito un posto a tavola, e che giovani, meno giovani e chi sta nel mezzo possano stare insieme senza etichette.",
+    },
+    {
+        "slug": "cultura", "name": "Cultura", "icon": "book", "color": "bordeaux",
+        "heart_title": "La cultura si fa insieme",
+        "heart_text": "Un libro, un film, una storia del nostro territorio: sono pretesti per pensare, confrontarsi e guardare il mondo con occhi diversi.\n\nCi sta a cuore una cultura accessibile, che non chiede titoli né competenze ma solo curiosità, e spazi dove ognuno possa portare la propria voce e ascoltare quella degli altri.",
+    },
+    {
+        "slug": "artigianato", "name": "Artigianato", "icon": "scissors", "color": "orange",
+        "heart_title": "Il valore di ciò che è fatto a mano",
+        "heart_text": "Dietro ogni oggetto fatto a mano ci sono tempo, cura e saperi che rischiano di perdersi.\n\nCi sta a cuore dare visibilità agli artigiani e alle artigiane della nostra comunità e far passare questi saperi da una generazione all'altra, con laboratori, vetrine e incontri.",
+    },
+    {
+        "slug": "salute-e-sicurezza", "name": "Salute e Sicurezza", "icon": "shield", "color": "sky",
+        "heart_title": "Prendersi cura, prima che serva",
+        "heart_text": "La salute non dovrebbe essere un lusso né un pensiero da rimandare. Ci sta a cuore portare prevenzione e informazione vicino alle persone, con professionisti volontari e parole semplici.\n\nE ci sta a cuore la sicurezza di tutti i giorni: sapere cosa fare in un'emergenza, conoscere i rischi, sentirsi più tranquilli a casa e per strada.",
+    },
+    {
+        "slug": "ambiente-e-natura", "name": "Ambiente e Natura", "icon": "leaf", "color": "deep",
+        "heart_title": "Il territorio è casa nostra",
+        "heart_text": "Il mare, i sentieri, i boschi, i parchi e le strade dei nostri quartieri: ci sta a cuore viverli, conoscerli e prendercene cura.\n\nStare nella natura, insieme, è il primo passo per accorgersi della bellezza che abbiamo intorno e di quello che va protetto. Vogliamo che amare il territorio diventi un'abitudine condivisa, fatta di piccoli gesti e di tempo all'aria aperta.",
+    },
+    {
+        "slug": "informatica", "name": "Informatica", "icon": "laptop", "color": "mint",
+        "heart_title": "Il digitale è di tutti",
+        "heart_text": "Oggi tante cose passano da uno schermo: prenotare una visita, parlare con chi è lontano, cercare lavoro, chiedere un documento. Ci sta a cuore che nessuno resti indietro per paura del click.\n\nAlfabetizzazione digitale, per noi, vuol dire partire dalle basi, con calma, e accompagnare le persone a usare le nuove tecnologie con consapevolezza, senza sentirsi dire «ma come, non lo sai fare?».",
+    },
+]
+# Occupazione per ora non c'è: quando partirà si crea dall'admin («Nuovo ambito»). Bozza del testo:
+#   «Un lavoro stabile è il primo filo» — Senza un lavoro stabile è difficile fare progetti, costruire una famiglia,
+#   restare nel proprio territorio. Ci sta a cuore l'occupazione nell'area vesuviana. Vogliamo osservarla da vicino,
+#   capire dove mancano opportunità e promuovere un lavoro stabile e dignitoso, mettendo in rete persone e realtà
+#   del territorio.
+
+# A quali ambiti vanno i progetti già esistenti quando gli ambiti nascono (il primo è il principale).
+# Vale solo per i progetti che non hanno ancora ambiti: dopo si sceglie dall'admin.
+_DEFAULT_PROJECT_AMBITI = {
+    "laboratori-eventi-sociali": ["socialita"],
+    "passeggiate-di-gruppo": ["ambiente-e-natura", "socialita"],
+    "prevenzione-e-salute": ["salute-e-sicurezza"],
+    "bottega-trama-viva": ["artigianato", "cultura"],
+    "intelligenza-artificiale": ["informatica"],
+}
+
+# Con gli ambiti la pagina mostra i progetti veri e propri. Queste vecchie schede (erano le attività della homepage)
+# diventano bozze: restano nell'admin, con testi e foto, e si possono rimettere online o eliminare da lì.
+_OLD_PROJECTS_TO_DRAFT = ["laboratori-eventi-sociali", "passeggiate-di-gruppo", "prevenzione-e-salute", "intelligenza-artificiale"]
+
+# Progetti veri e propri: misure concrete che l'associazione realizza o promuove (i club sono un'altra cosa,
+# vedi frontend/src/clubsConfig.js). Si creano solo se mancano (la Bottega c'è già sul sito online).
+# La categoria di un evento è il nome del progetto o del club a cui appartiene: `link_events` porta lì
+# gli eventi già fatti.
+_REAL_PROJECTS = [
+    {
+        "slug": "bottega-trama-viva", "title": "Bottega Trama Viva", "tag": "Creazioni artigianali",
+        "summary": "La vetrina online che Trama Viva dedica agli artigiani e alle artigiane della nostra comunità.",
+        "icon": "scissors", "color": "orange", "page_url": None, "ambiti": ["artigianato", "cultura"],
+        "events_secondary": True,
+    },
+    {
+        "slug": "tramatravel", "title": "TramaTravel", "tag": "In viaggio insieme",
+        "summary": "Gite di un giorno per scoprire posti nuovi in compagnia: si parte insieme, si torna con qualche amico in più.",
+        "icon": "bus", "color": "sky", "ambiti": ["socialita"],
+        "intro_title": "Si parte insieme, si torna amici",
+        "intro_text": "TramaTravel è il nostro modo di viaggiare: gite di un giorno, organizzate per chi ha voglia di scoprire posti nuovi senza doversi organizzare da solo.\n\nFinora siamo stati alla sagra di Roccamonfina, in pullman, e al Parco del Grassano per un picnic.",
+        "link_events": ["tramatravel-roccamonfina-3ecc89", "gita-parco-del-grassano-faf5cc"],
+    },
+    {
+        "slug": "incontri-ed-eventi", "title": "Incontri & Eventi", "tag": "4 chiacchiere",
+        "summary": "Social reading, cene eleganti, aperitivi, feste: occasioni pensate per conoscere persone nuove, anche se arrivi da solo.",
+        "icon": "wine", "color": "green", "ambiti": ["socialita"],
+        "intro_title": "Conoscersi è più facile con un buon pretesto",
+        "intro_text": "Un libro da leggere insieme, una cena elegante, un aperitivo, una festa: sono pretesti semplici per incontrare persone nuove e sentirsi subito parte del gruppo.\n\nNon servono presentazioni né compagnia già fatta: chi arriva da solo trova sempre un posto a tavola.",
+    },
+    {
+        "slug": "tramaroll", "title": "TramaRoll", "tag": "Giappone da vicino",
+        "summary": "Alla scoperta della cultura giapponese attraverso la cucina, gli anime e i manga.",
+        "icon": "sushi", "color": "bordeaux", "ambiti": ["cultura"],
+        "intro_title": "Il Giappone, un boccone e una pagina alla volta",
+        "intro_text": "TramaRoll nasce per esplorare la cultura giapponese da più lati: la cucina, con i suoi riti e i suoi sapori, e il mondo di anime e manga, che per tanti di noi è stato la prima finestra sul Giappone.\n\nSerate a tema, assaggi e chiacchiere tra appassionati e curiosi: non serve essere esperti, basta la voglia di scoprire.",
+        "link_events": ["anime-manga-night-a12c60"],
+    },
+    {
+        "slug": "enogastronomia", "title": "Enogastronomia", "tag": "Sapori e calici",
+        "summary": "Vino, cucina e prodotti del territorio: il cibo come cultura, da conoscere e da condividere a tavola.",
+        "icon": "utensils", "color": "orange", "ambiti": ["cultura"],
+        "intro_title": "A tavola si impara",
+        "intro_text": "Dietro un calice o un piatto ci sono storie, territori e saperi. Con degustazioni guidate e laboratori di cucina impariamo a riconoscerli, e intanto stiamo bene insieme.\n\nFinora abbiamo fatto, tra le altre cose, la Sommelier Experience «Dentro un calice» e un laboratorio di pizza.",
+        "link_events": ["dentro-un-calice-33352e", "laboratorio-di-pizza-bfb207"],
+    },
+    {
+        "slug": "laboratori-artistici", "title": "Laboratori Artistici", "tag": "Mani in pasta",
+        "summary": "Pittura, cucito, calligrafia, decorazioni: laboratori creativi per imparare una tecnica e portare a casa qualcosa fatto con le proprie mani.",
+        "icon": "palette", "color": "sky", "ambiti": ["artigianato"],
+        "intro_title": "Imparare facendo",
+        "intro_text": "Nei nostri laboratori si impara una tecnica passo dopo passo, con chi la conosce bene, e si torna a casa con qualcosa creato con le proprie mani.\n\nNon serve saper già fare: si parte dalle basi, al ritmo di chi partecipa.",
+    },
+    {
+        "slug": "giornate-di-sensibilizzazione", "title": "Giornate di sensibilizzazione", "tag": "Informarsi fa bene",
+        "summary": "Screening, incontri e passeggiate consapevoli per parlare di prevenzione, salute e violenza sulle donne.",
+        "icon": "stethoscope", "color": "green", "ambiti": ["salute-e-sicurezza"],
+        "intro_title": "Prendersi cura comincia dal sapere",
+        "intro_text": "Giornate di screening con professionisti volontari, incontri per riconoscere la violenza e costruire rispetto, passeggiate consapevoli come Tessere & Trame: occasioni per informarsi, fare prevenzione e parlarne insieme.",
+        "link_events": ["oltre-gli-stereotipi-riconoscere-la-violenza-costruire-rispetto-27b0ea"],
+    },
+]
+
+async def _ensure_ambiti_seed():
+    """Alla prima richiesta crea i 5 ambiti di partenza e ci collega i progetti esistenti. Una volta sola."""
+    if await db.app_meta.find_one({"_id": "ambiti_seeded"}):
+        return
+    try:
+        await db.app_meta.insert_one({"_id": "ambiti_seeded", "at": datetime.now(timezone.utc).isoformat()})
+    except Exception:  # qualcun altro lo sta già facendo
+        return
+    try:
+        await _ensure_projects_seed()
+        if await db.ambiti.count_documents({}) == 0:
+            now = datetime.now(timezone.utc).isoformat()
+            await db.ambiti.insert_many([
+                {**a, "id": str(uuid.uuid4()), "order": i, "created_at": now, "updated_at": now}
+                for i, a in enumerate(_DEFAULT_AMBITI)
+            ])
+        for slug, ambiti in _DEFAULT_PROJECT_AMBITI.items():
+            await db.projects.update_one({"slug": slug, "ambiti": {"$exists": False}}, {"$set": {"ambiti": ambiti}})
+        await db.projects.update_many({"slug": {"$in": _OLD_PROJECTS_TO_DRAFT}}, {"$set": {"published": False}})
+        now = datetime.now(timezone.utc).isoformat()
+        last = await db.projects.find({}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
+        order = (last[0].get("order", 0) + 1) if last else 0
+        for p in _REAL_PROJECTS:
+            p = dict(p)
+            link_events = p.pop("link_events", [])
+            # gli eventi già fatti entrano nel progetto: la loro categoria diventa il nome del progetto
+            if link_events:
+                await db.events.update_many({"slug": {"$in": link_events}}, {"$set": {"category": p["title"]}})
+            if await db.projects.find_one({"slug": p["slug"]}, {"_id": 0, "id": 1}):
+                continue
+            await db.projects.insert_one({
+                "intro_title": "", "intro_text": "", "event_categories": [], "page_url": None,
+                "topics": [], "topics_title": "", "events_title": "", "events_secondary": False,
+                **p, "id": str(uuid.uuid4()), "order": order, "published": True, "cover_url": None,
+                "created_at": now, "updated_at": now,
+            })
+            order += 1
+    except Exception:
+        await db.app_meta.delete_one({"_id": "ambiti_seeded"})
+        raise
+
+
+# ---------- Categorie degli eventi = progetti e club ----------
+# Le vecchie categorie diventano il progetto o il club che le ha prese. Una volta sola, su eventi, missioni
+# (sbloccate da N eventi di una categoria) e sugli «altri eventi da mostrare» dei progetti.
+_VECCHIE_CATEGORIE = {
+    "Eventi Sociali": "Incontri & Eventi",
+    "Aperitivi Sociali": "Incontri & Eventi",
+    "Passeggiate": "TRAMonti",
+    "Screening Salute": "Giornate di sensibilizzazione",
+    "Giochi": "La Trama è Tratta",
+    "Sport": "Bar dello Sport",
+}
+_categorie_ok = False
+
+
+async def ensure_categorie_eventi():
+    global _categorie_ok
+    if _categorie_ok:
+        return
+    if await db.app_meta.find_one({"_id": "categorie_progetti"}):
+        _categorie_ok = True
+        return
+    try:
+        await db.app_meta.insert_one({"_id": "categorie_progetti", "at": datetime.now(timezone.utc).isoformat()})
+    except Exception:  # qualcun altro lo sta già facendo
+        return
+    try:
+        # prima della migrazione, per qualche giorno, un evento poteva scegliere un progetto a parte
+        projects = await db.projects.find({}, {"_id": 0, "slug": 1, "title": 1, "event_categories": 1}).to_list(200)
+        titles = {p["slug"]: p["title"] for p in projects}
+        for ev in await db.events.find({"progetto": {"$exists": True}}, {"_id": 0, "id": 1, "progetto": 1}).to_list(5000):
+            upd = {"$unset": {"progetto": ""}}
+            if titles.get(ev.get("progetto")):
+                upd["$set"] = {"category": titles[ev["progetto"]]}
+            await db.events.update_one({"id": ev["id"]}, upd)
+        for old, new in _VECCHIE_CATEGORIE.items():
+            await db.events.update_many({"category": old}, {"$set": {"category": new}})
+            await db.missions.update_many({"category": old}, {"$set": {"category": new}})
+        for p in projects:
+            cats = []
+            for c in p.get("event_categories") or []:
+                c = _VECCHIE_CATEGORIE.get(c, c)
+                if c != p["title"] and c not in cats:
+                    cats.append(c)
+            await db.projects.update_one({"slug": p["slug"]}, {"$set": {"event_categories": cats}})
+        _categorie_ok = True
+    except Exception:
+        await db.app_meta.delete_one({"_id": "categorie_progetti"})
+        raise
+
+
+async def _rinomina_categoria(old: str, new: str):
+    """Se un progetto cambia nome, i suoi eventi (e le missioni e gli altri progetti che li mostrano) lo seguono."""
+    if not old or not new or old == new:
+        return
+    await db.events.update_many({"category": old}, {"$set": {"category": new}})
+    await db.missions.update_many({"category": old}, {"$set": {"category": new}})
+    for p in await db.projects.find({"event_categories": old}, {"_id": 0, "id": 1, "event_categories": 1}).to_list(200):
+        cats = [new if c == old else c for c in p.get("event_categories") or []]
+        await db.projects.update_one({"id": p["id"]}, {"$set": {"event_categories": cats}})
+
+@router.get("/ambiti")
+async def list_ambiti():
+    await _ensure_ambiti_seed()
+    await ensure_categorie_eventi()
+    return await db.ambiti.find({}, {"_id": 0}).sort("order", 1).to_list(50)
+
+@router.post("/admin/ambiti/reorder", dependencies=[Depends(richiede("contenuti.gestisci"))])
+async def admin_reorder_ambiti(body: ProjectOrder):
+    for i, aid in enumerate(body.ids):
+        await db.ambiti.update_one({"id": aid}, {"$set": {"order": i}})
+    return {"ok": True}
+
+@router.post("/admin/ambiti", dependencies=[Depends(richiede("contenuti.gestisci"))])
+async def admin_create_ambito(body: AmbitoIn):
+    await _ensure_ambiti_seed()
+    await ensure_categorie_eventi()
+    base = make_slug(body.name)
+    slug, n = base, 2
+    while await db.ambiti.find_one({"slug": slug}, {"_id": 0, "id": 1}):
+        slug, n = f"{base}-{n}", n + 1
+    last = await db.ambiti.find({}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {**body.model_dump(), "id": str(uuid.uuid4()), "slug": slug,
+           "order": (last[0].get("order", 0) + 1) if last else 0, "created_at": now, "updated_at": now}
+    await db.ambiti.insert_one(dict(doc))
+    return doc
+
+@router.put("/admin/ambiti/{ambito_id}", dependencies=[Depends(richiede("contenuti.gestisci"))])
+async def admin_update_ambito(ambito_id: str, body: AmbitoIn):
+    # lo slug resta quello iniziale: è l'ancora dei link /progetti#slug e il collegamento con i progetti
+    update = {**body.model_dump(), "updated_at": datetime.now(timezone.utc).isoformat()}
+    res = await db.ambiti.update_one({"id": ambito_id}, {"$set": update})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Ambito non trovato")
+    return await db.ambiti.find_one({"id": ambito_id}, {"_id": 0})
+
+@router.delete("/admin/ambiti/{ambito_id}", dependencies=[Depends(richiede("contenuti.gestisci"))])
+async def admin_delete_ambito(ambito_id: str):
+    doc = await db.ambiti.find_one({"id": ambito_id}, {"_id": 0, "slug": 1})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Ambito non trovato")
+    await db.ambiti.delete_one({"id": ambito_id})
+    # i progetti restano: perdono solo il collegamento a questo ambito
+    await db.projects.update_many({"ambiti": doc["slug"]}, {"$pull": {"ambiti": doc["slug"]}})
     return {"ok": True}
 
 # ----- Foto scattate durante gli eventi (si caricano dall'evento, compaiono nella pagina del progetto) -----
@@ -235,12 +566,12 @@ async def get_project_photos(slug: str, limit: int = 60):
     automatico) e, se caricate, le foto aggiuntive. Si parte dagli eventi più recenti, una foto per evento alla volta
     (così nelle prime righe compaiono eventi diversi)."""
     await _ensure_projects_seed()
-    project = await db.projects.find_one({"slug": slug, "published": True}, {"_id": 0, "event_categories": 1})
+    await ensure_categorie_eventi()
+    project = await db.projects.find_one({"slug": slug, "published": True}, {"_id": 0, "title": 1, "event_categories": 1})
     if not project:
         raise HTTPException(status_code=404, detail="Progetto non trovato")
-    cats = project.get("event_categories") or []
-    if not cats:
-        return []
+    # gli eventi del progetto (categoria = nome del progetto) e quelli degli altri che mostra
+    cats = [project["title"], *(project.get("event_categories") or [])]
     limit = max(1, min(limit, 100))
     events = await db.events.find(
         {"category": {"$in": cats}, "is_draft": {"$ne": True}},

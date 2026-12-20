@@ -94,7 +94,7 @@ app.add_middleware(RegistroAttivita, fastapi_app=app)
 # configurazioni di Club/Cineforum (countdown e proclamazione del vincitore), conteggi
 # iscritti e tutto ciò che richiede login o l'area admin.
 _EDGE_CACHE_RULES = [
-    (re.compile(r"^/api/(events|projects|books|films)$"), 60),
+    (re.compile(r"^/api/(events|projects|books|films|ambiti)$"), 60),
     (re.compile(r"^/api/(events|projects|books|films)/[^/]+$"), 60),
     (re.compile(r"^/api/projects/[^/]+/photos$"), 300),
     (re.compile(r"^/api/boardgames/search$"), 300),  # cambia solo quando l'admin importa il catalogo

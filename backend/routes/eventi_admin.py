@@ -12,6 +12,8 @@ router = APIRouter(prefix="/api")
 
 @router.get("/admin/events", dependencies=[Depends(richiede_staff)])
 async def admin_get_events():
+    from routes.progetti import ensure_categorie_eventi  # le vecchie categorie diventano progetti e club
+    await ensure_categorie_eventi()
     docs = await db.events.find({"is_draft": {"$ne": True}}, {"_id": 0, "image_data": 0}).sort("date", 1).to_list(1000)
     return docs
 

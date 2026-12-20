@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { PROJECT_ICONS, PROJECT_COLORS } from "./Progetti";
 import { shrinkImage } from "../lib/imageTools";
+import { fetchEvents } from "../lib/eventsApi";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -17,8 +18,8 @@ const newId = () => (window.crypto?.randomUUID ? window.crypto.randomUUID() : `t
 
 const EMPTY_TOPIC = () => ({ id: newId(), title: "", text: "", image_url: "", image_alt: "", link_url: "", link_label: "" });
 const EMPTY_PROJECT = {
-  title: "", tag: "", summary: "", icon: "sparkles", color: "green", cover_url: "",
-  intro_title: "", intro_text: "", event_categories: [], topics: [], published: true,
+  title: "", tag: "", summary: "", icon: "sparkles", color: "green", cover_url: "", page_url: "",
+  intro_title: "", intro_text: "", event_categories: [], ambiti: [], topics: [], published: true,
   events_secondary: false, topics_title: "", events_title: "",
 };
 
@@ -103,13 +104,18 @@ const Field = ({ id, title, children, hint }) => (
 );
 
 // ---------- Modifica di un progetto ----------
-const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDeleted }) => {
+const ProjectEditor = ({ token, project, eventCategories, ambiti = [], onBack, onSaved, onDeleted }) => {
   const isNew = !project;
   const [form, setForm] = useState(() => (project
-    ? { ...EMPTY_PROJECT, ...project, cover_url: project.cover_url || "", topics: (project.topics || []).map((t) => ({ ...EMPTY_TOPIC(), ...t, image_url: t.image_url || "", link_url: t.link_url || "", link_label: t.link_label || "" })) }
+    ? { ...EMPTY_PROJECT, ...project, cover_url: project.cover_url || "", page_url: project.page_url || "", topics: (project.topics || []).map((t) => ({ ...EMPTY_TOPIC(), ...t, image_url: t.image_url || "", link_url: t.link_url || "", link_label: t.link_label || "" })) }
     : { ...EMPTY_PROJECT }));
   const [saving, setSaving] = useState(false);
   const [photoInfo, setPhotoInfo] = useState(null); // foto degli eventi già collegate a questo progetto
+  const [allEvents, setAllEvents] = useState([]); // per mostrare gli eventi del progetto
+
+  useEffect(() => {
+    fetchEvents().then((d) => setAllEvents(Array.isArray(d) ? d : [])).catch(() => setAllEvents([]));
+  }, []);
   const auth = { headers: { Authorization: `Bearer ${token}` } };
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -148,8 +154,8 @@ const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDel
       }));
     const payload = {
       title: form.title.trim(), tag: form.tag.trim(), summary: form.summary.trim(), icon: form.icon, color: form.color,
-      cover_url: (form.cover_url || "").trim() || null, intro_title: form.intro_title.trim(), intro_text: form.intro_text.trim(),
-      event_categories: form.event_categories, topics, published: form.published,
+      cover_url: (form.cover_url || "").trim() || null, page_url: (form.page_url || "").trim() || null, intro_title: form.intro_title.trim(), intro_text: form.intro_text.trim(),
+      event_categories: form.event_categories, ambiti: form.ambiti || [], topics, published: form.published,
       events_secondary: !!form.events_secondary,
       topics_title: (form.topics_title || "").trim(), events_title: (form.events_title || "").trim(),
     };
@@ -185,7 +191,7 @@ const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDel
         </button>
         <div className="flex items-center gap-2">
           {!isNew && (
-            <a href={`/progetti/${project.slug}`} target="_blank" rel="noreferrer"
+            <a href={project.page_url || `/progetti/${project.slug}`} target="_blank" rel="noreferrer"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-tv-green-deep/20 text-sm font-bold text-tv-green-deep hover:bg-tv-green-deep/5">
               <ExternalLink size={14} /> Vedi sul sito
             </a>
@@ -232,8 +238,47 @@ const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDel
             </div>
           </div>
           <div className="md:col-span-2">
+            <span className={label}>Ambiti</span>
+            <p className="text-xs text-tv-green-deep/60 mb-2">
+              Nella pagina «Progetti» la scheda compare per intero nell'ambito <strong>principale</strong> e come rimando negli altri.
+              Il primo che scegli è il principale; per cambiarlo usa «Rendi principale».
+            </p>
+            {ambiti.length === 0 ? (
+              <p className="text-sm text-tv-green-deep/60">Nessun ambito: creali qui sopra, nell'elenco dei progetti.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {ambiti.map((a) => {
+                  const sel = (form.ambiti || []).indexOf(a.slug);
+                  const AIcon = (PROJECT_ICONS[a.icon] || PROJECT_ICONS.sparkles).Icon;
+                  return (
+                    <span key={a.slug} className={`inline-flex items-center rounded-full border text-sm font-bold ${sel >= 0 ? "bg-tv-green-deep text-tv-cream border-tv-green-deep" : "bg-white text-tv-green-deep border-tv-green-deep/15"}`}>
+                      <label className="inline-flex items-center gap-2 pl-3 pr-3 py-2 cursor-pointer">
+                        <input type="checkbox" className="sr-only" checked={sel >= 0}
+                          onChange={() => setForm((f) => ({ ...f, ambiti: sel >= 0 ? f.ambiti.filter((x) => x !== a.slug) : [...(f.ambiti || []), a.slug] }))} />
+                        <AIcon size={14} aria-hidden="true" /> {a.name}
+                        {sel === 0 && (form.ambiti || []).length > 1 && <span className="text-[10px] uppercase tracking-wider opacity-80">· principale</span>}
+                      </label>
+                      {sel > 0 && (
+                        <button type="button" onClick={() => setForm((f) => ({ ...f, ambiti: [a.slug, ...f.ambiti.filter((x) => x !== a.slug)] }))}
+                          className="mr-1 px-2 py-1 rounded-full text-[11px] bg-tv-cream/15 hover:bg-tv-cream/25">
+                          Rendi principale
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <div className="md:col-span-2">
             <span className={label}>Foto di copertina (facoltativa)</span>
             <ImagePicker token={token} value={form.cover_url} onChange={(u) => setForm((f) => ({ ...f, cover_url: u }))} hint="Nessuna foto: la scheda resta colorata." />
+          </div>
+          <div className="md:col-span-2">
+            <Field id="p-page-url" title="Ha già una sua pagina nel sito? (facoltativo)"
+              hint="Per esempio /cineforum o /club-del-libro: la scheda porterà lì, e la sezione «2. La pagina del progetto» qui sotto non serve. Vuoto: la scheda apre la pagina del progetto.">
+              <input id="p-page-url" className={input} value={form.page_url || ""} onChange={set("page_url")} maxLength={200} placeholder="/cineforum" />
+            </Field>
           </div>
           <label className="md:col-span-2 inline-flex items-center gap-3 cursor-pointer">
             <input type="checkbox" checked={form.published} onChange={(e) => setForm((f) => ({ ...f, published: e.target.checked }))} className="w-5 h-5" />
@@ -251,16 +296,39 @@ const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDel
           <Field id="p-intro-title" title="Titolo dell'introduzione"><input id="p-intro-title" className={input} value={form.intro_title} onChange={set("intro_title")} maxLength={150} placeholder="Per esempio: Pensiamo che la salute sia importante" /></Field>
           <Field id="p-intro-text" title="Testo dell'introduzione" hint="Lascia una riga vuota per andare a capo con un nuovo paragrafo."><textarea id="p-intro-text" className={input} rows={8} value={form.intro_text} onChange={set("intro_text")} maxLength={8000} /></Field>
           <div>
-            <span className={label}>Eventi collegati</span>
+            <span className={label}>Eventi del progetto</span>
             <p className="text-xs text-tv-green-deep/60 mb-2">
-              Nella pagina compaiono in automatico i prossimi eventi di queste categorie e le foto di copertina degli eventi passati.
-              Se vuoi aggiungere altre foto di un evento, apri l'evento nella scheda <strong>Eventi</strong> e usa «Foto dell'evento».
+              Sono gli eventi che nella scheda <strong>Eventi</strong> hanno «{form.title || "questo progetto"}» come progetto.
+              Nella pagina compaiono in automatico i prossimi e le foto di copertina dei passati.
+              Se vuoi aggiungere altre foto di un evento, aprilo nella scheda Eventi e usa «Foto dell'evento».
               {photoInfo && (
                 <> Ora ci sono <strong>{photoInfo.photos} foto</strong> da <strong>{photoInfo.events} eventi</strong>.</>
               )}
             </p>
+            {!isNew && (() => {
+              const mine = allEvents.filter((e) => e.category === project.title).sort((x, y) => new Date(y.date) - new Date(x.date));
+              return mine.length ? (
+                <ul className="flex flex-wrap gap-2">
+                  {mine.slice(0, 12).map((e) => (
+                    <li key={e.id} className="px-3 py-1.5 rounded-full bg-tv-green-deep/[0.06] text-sm font-bold text-tv-green-deep">
+                      {e.title.trim()} · {new Date(e.date).toLocaleDateString("it-IT")}
+                    </li>
+                  ))}
+                  {mine.length > 12 && <li className="px-3 py-1.5 text-sm text-tv-green-deep/60">e altri {mine.length - 12}</li>}
+                </ul>
+              ) : <p className="text-sm text-tv-green-deep/60">Ancora nessun evento.</p>;
+            })()}
+            {!isNew && project.title !== form.title && (
+              <p className="mt-2 text-xs font-bold text-tv-bordeaux">Cambiando il nome, i suoi eventi passano al nome nuovo.</p>
+            )}
+          </div>
+          <div>
+            <span className={label}>Mostra anche gli eventi di</span>
+            <p className="text-xs text-tv-green-deep/60 mb-2">
+              Facoltativo: altri progetti o club i cui eventi compaiono anche in questa pagina (per esempio la Bottega mostra i Laboratori Artistici).
+            </p>
             <div className="flex flex-wrap gap-2">
-              {eventCategories.map((c) => (
+              {[...new Set([...eventCategories, ...form.event_categories])].map((c) => (
                 <label key={c} className={`inline-flex items-center gap-2 px-3 py-2 rounded-full border text-sm font-bold cursor-pointer ${form.event_categories.includes(c) ? "bg-tv-green-deep text-tv-cream border-tv-green-deep" : "bg-white text-tv-green-deep border-tv-green-deep/15"}`}>
                   <input type="checkbox" className="sr-only" checked={form.event_categories.includes(c)} onChange={() => toggleCategory(c)} />
                   {c}
@@ -346,9 +414,166 @@ const ProjectEditor = ({ token, project, eventCategories, onBack, onSaved, onDel
   );
 };
 
+// ---------- Ambiti d'azione ----------
+const EMPTY_AMBITO = { name: "", icon: "sparkles", color: "green", heart_title: "", heart_text: "" };
+
+const AmbitoEditor = ({ token, ambito, onCancel, onSaved }) => {
+  const isNew = !ambito;
+  const [form, setForm] = useState(() => ({ ...EMPTY_AMBITO, ...(ambito || {}) }));
+  const [saving, setSaving] = useState(false);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const fid = ambito?.id || "nuovo";
+
+  const save = async () => {
+    if (!form.name.trim()) { toast.error("Il nome dell'ambito è obbligatorio."); return; }
+    const payload = { name: form.name.trim(), icon: form.icon, color: form.color, heart_title: form.heart_title.trim(), heart_text: form.heart_text.trim() };
+    const auth = { headers: { Authorization: `Bearer ${token}` } };
+    setSaving(true);
+    try {
+      if (isNew) await axios.post(`${API}/admin/ambiti`, payload, auth);
+      else await axios.put(`${API}/admin/ambiti/${ambito.id}`, payload, auth);
+      toast.success("Ambito salvato.");
+      onSaved();
+    } catch (err) {
+      toast.error(errorText(err, "Salvataggio non riuscito."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-tv-green-deep/15 bg-tv-cream/50 p-4 md:p-5 space-y-4" data-testid="admin-ambito-editor">
+      <div className="grid md:grid-cols-2 gap-4">
+        <Field id={`a-name-${fid}`} title="Nome *"><input id={`a-name-${fid}`} className={input} value={form.name} onChange={set("name")} maxLength={60} /></Field>
+        <div>
+          <span className={label}>Colore</span>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Colore dell'ambito">
+            {Object.entries(PROJECT_COLORS).map(([key, c]) => (
+              <button key={key} type="button" role="radio" aria-checked={form.color === key}
+                onClick={() => setForm((f) => ({ ...f, color: key }))}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold ${c.bg} ${c.text} ${form.color === key ? "ring-2 ring-offset-2 ring-tv-green-deep" : "opacity-70 hover:opacity-100"}`}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="md:col-span-2">
+          <span className={label}>Icona</span>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Icona dell'ambito">
+            {Object.entries(PROJECT_ICONS).map(([key, { label: l, Icon }]) => (
+              <button key={key} type="button" role="radio" aria-checked={form.icon === key} aria-label={l} title={l}
+                onClick={() => setForm((f) => ({ ...f, icon: key }))}
+                className={`w-10 h-10 rounded-xl flex items-center justify-center border ${form.icon === key ? "bg-tv-green-deep text-tv-cream border-tv-green-deep" : "bg-white text-tv-green-deep border-tv-green-deep/15 hover:bg-tv-green-deep/5"}`}>
+                <Icon size={18} />
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="md:col-span-2">
+          <Field id={`a-heart-title-${fid}`} title="Cosa ci sta a cuore, in una frase" hint="Il titolo grande del riquadro, per esempio «Nessuno dovrebbe sentirsi solo».">
+            <input id={`a-heart-title-${fid}`} className={input} value={form.heart_title} onChange={set("heart_title")} maxLength={150} />
+          </Field>
+        </div>
+        <div className="md:col-span-2">
+          <Field id={`a-heart-text-${fid}`} title="Il racconto" hint="Perché questo ambito è importante per noi. Riga vuota = nuovo paragrafo.">
+            <textarea id={`a-heart-text-${fid}`} className={input} rows={6} value={form.heart_text} onChange={set("heart_text")} maxLength={4000} />
+          </Field>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-full border border-tv-green-deep/20 text-sm font-bold text-tv-green-deep hover:bg-tv-green-deep/5">Annulla</button>
+        <button type="button" onClick={save} disabled={saving}
+          className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-tv-green-deep text-tv-cream text-sm font-bold hover:bg-tv-green-deep/85 disabled:opacity-50">
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Salva l'ambito
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const AmbitiManager = ({ token, ambiti, projects, reload }) => {
+  const [editing, setEditing] = useState(null); // id dell'ambito aperto, "new" = nuovo
+  const auth = { headers: { Authorization: `Bearer ${token}` } };
+
+  const move = async (i, d) => {
+    const j = i + d;
+    if (j < 0 || j >= ambiti.length) return;
+    const next = [...ambiti];
+    [next[i], next[j]] = [next[j], next[i]];
+    try {
+      await axios.post(`${API}/admin/ambiti/reorder`, { ids: next.map((a) => a.id) }, auth);
+    } catch (e) {
+      toast.error("Ordine non salvato.");
+    }
+    reload();
+  };
+
+  const remove = async (a) => {
+    if (!window.confirm(`Eliminare l'ambito «${a.name}»? I progetti restano, perdono solo il collegamento a questo ambito.`)) return;
+    try {
+      await axios.delete(`${API}/admin/ambiti/${a.id}`, auth);
+      toast.success("Ambito eliminato.");
+      reload();
+    } catch (err) {
+      toast.error(errorText(err, "Eliminazione non riuscita."));
+    }
+  };
+
+  return (
+    <section className={card} data-testid="admin-ambiti">
+      <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
+        <div>
+          <h3 className="font-display font-black text-lg text-tv-green-deep">Ambiti d'azione</h3>
+          <p className="text-sm text-tv-green-deep/60 max-w-2xl">
+            La pagina «Progetti» è divisa per ambiti: per ognuno raccontiamo cosa ci sta a cuore, e sotto compaiono i progetti collegati.
+          </p>
+        </div>
+        {editing !== "new" && (
+          <button type="button" onClick={() => setEditing("new")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-tv-green-deep/20 text-sm font-bold text-tv-green-deep hover:bg-tv-green-deep/5">
+            <Plus size={14} /> Nuovo ambito
+          </button>
+        )}
+      </div>
+      <div className="space-y-2">
+        {ambiti.map((a, i) => {
+          const c = PROJECT_COLORS[a.color] || PROJECT_COLORS.green;
+          const Icon = (PROJECT_ICONS[a.icon] || PROJECT_ICONS.sparkles).Icon;
+          const count = projects.filter((p) => (p.ambiti || []).includes(a.slug)).length;
+          if (editing === a.id) {
+            return <AmbitoEditor key={a.id} token={token} ambito={a} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />;
+          }
+          return (
+            <div key={a.id} className="flex items-center gap-3 rounded-2xl border border-tv-green-deep/10 p-2 pr-3" data-testid={`admin-ambito-${a.slug}`}>
+              <span className={`w-10 h-10 shrink-0 rounded-xl ${c.bg} ${c.text} flex items-center justify-center`}><Icon size={18} /></span>
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-tv-green-deep truncate">{a.name}</div>
+                <div className="text-xs text-tv-green-deep/60 truncate">
+                  {count === 1 ? "1 progetto" : `${count} progetti`}{a.heart_title ? ` · ${a.heart_title}` : " · manca la frase «cosa ci sta a cuore»"}
+                </div>
+              </div>
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Sposta «${a.name}» prima`} className="p-2 rounded-full hover:bg-tv-green-deep/10 disabled:opacity-30"><ArrowUp size={14} /></button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === ambiti.length - 1} aria-label={`Sposta «${a.name}» dopo`} className="p-2 rounded-full hover:bg-tv-green-deep/10 disabled:opacity-30"><ArrowDown size={14} /></button>
+              <button type="button" onClick={() => remove(a)} aria-label={`Elimina l'ambito «${a.name}»`} className="p-2 rounded-full text-tv-bordeaux hover:bg-tv-bordeaux/10"><Trash2 size={14} /></button>
+              <button type="button" onClick={() => setEditing(a.id)}
+                className="ml-1 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-tv-green-deep text-tv-cream text-sm font-bold hover:bg-tv-green-deep/85">
+                <Pencil size={13} /> Modifica
+              </button>
+            </div>
+          );
+        })}
+        {editing === "new" && (
+          <AmbitoEditor token={token} ambito={null} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
+        )}
+      </div>
+    </section>
+  );
+};
+
 /** Scheda admin "Progetti": elenco, ordine, modifica di schede, introduzioni e argomenti. */
-export const ProjectsManager = ({ token, eventCategories = [] }) => {
+export const ProjectsManager = ({ token, clubCategories = [] }) => {
   const [projects, setProjects] = useState(null);
+  const [ambiti, setAmbiti] = useState([]);
   const [editing, setEditing] = useState(null); // null = elenco, "new" = nuovo, altrimenti il progetto
   const auth = { headers: { Authorization: `Bearer ${token}` } };
 
@@ -356,6 +581,8 @@ export const ProjectsManager = ({ token, eventCategories = [] }) => {
     try {
       const { data } = await axios.get(`${API}/admin/projects`, { headers: { Authorization: `Bearer ${token}` } });
       setProjects(data);
+      // _t: niente copia in cache, dopo una modifica si vede subito la versione nuova
+      axios.get(`${API}/ambiti`, { params: { _t: Date.now() } }).then((r) => setAmbiti(r.data)).catch(() => setAmbiti([]));
     } catch (e) {
       toast.error(errorText(e, "Impossibile caricare i progetti"));
       setProjects([]);
@@ -387,7 +614,9 @@ export const ProjectsManager = ({ token, eventCategories = [] }) => {
       <ProjectEditor
         token={token}
         project={editing === "new" ? null : editing}
-        eventCategories={eventCategories}
+        // altri progetti e club di cui la pagina può mostrare anche gli eventi
+        eventCategories={[...projects.filter((p) => editing === "new" || p.id !== editing.id).map((p) => p.title), ...clubCategories]}
+        ambiti={ambiti}
         onBack={() => setEditing(null)}
         onSaved={() => { setEditing(null); load(); }}
         onDeleted={() => { setEditing(null); load(); }}
@@ -411,6 +640,8 @@ export const ProjectsManager = ({ token, eventCategories = [] }) => {
         </button>
       </div>
 
+      <AmbitiManager token={token} ambiti={ambiti} projects={projects} reload={load} />
+
       {projects.length === 0 && <div className={`${card} text-tv-green-deep/70`}>Nessun progetto. Premi «Nuovo progetto» per crearne uno.</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -432,6 +663,11 @@ export const ProjectsManager = ({ token, eventCategories = [] }) => {
                 <div className="text-xs text-tv-green-deep/70 space-x-3">
                   <span className={`font-bold ${p.published ? "text-tv-green-deep" : "text-tv-bordeaux"}`}>{p.published ? "Visibile" : "Bozza (non visibile)"}</span>
                   <span>{(p.topics || []).length} argomenti</span>
+                  <span className={(p.ambiti || []).length ? "" : "font-bold text-tv-bordeaux"}>
+                    {(p.ambiti || []).length
+                      ? (p.ambiti || []).map((sl) => (ambiti.find((a) => a.slug === sl) || {}).name).filter(Boolean).join(", ")
+                      : "Nessun ambito"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Sposta «${p.title}» prima`} className="p-2 rounded-full hover:bg-tv-green-deep/10 disabled:opacity-30"><ArrowUp size={14} /></button>

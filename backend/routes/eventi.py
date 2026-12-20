@@ -15,7 +15,7 @@ EVENTS: List[dict] = [
     {
         "id": "evt-aperi-01",
         "title": "Aperitivo di Benvenuto",
-        "category": "Aperitivi Sociali",
+        "category": "Incontri & Eventi",
         "date": "2026-06-13",
         "time": "19:00",
         "location": "Piazza Centrale, Milano",
@@ -26,7 +26,7 @@ EVENTS: List[dict] = [
     {
         "id": "evt-walk-01",
         "title": "Passeggiata al Parco Nord",
-        "category": "Passeggiate",
+        "category": "TRAMonti",
         "date": "2026-06-21",
         "time": "10:00",
         "location": "Parco Nord, Ingresso Viale Suzzani",
@@ -37,7 +37,7 @@ EVENTS: List[dict] = [
     {
         "id": "evt-screen-01",
         "title": "Giornata Screening Salute",
-        "category": "Screening Salute",
+        "category": "Giornate di sensibilizzazione",
         "date": "2026-07-05",
         "time": "09:30",
         "location": "Centro Civico Zona 9",
@@ -48,7 +48,7 @@ EVENTS: List[dict] = [
     {
         "id": "evt-it-01",
         "title": "Corso IT Base — Lezione 1",
-        "category": "Corsi IT",
+        "category": "Incontri & Eventi",
         "date": "2026-07-12",
         "time": "18:00",
         "location": "Sala Studio Trama Viva",
@@ -59,7 +59,7 @@ EVENTS: List[dict] = [
     {
         "id": "evt-aperi-02",
         "title": "Aperitivo Tematico — Film cult italiani",
-        "category": "Aperitivi Sociali",
+        "category": "Incontri & Eventi",
         "date": "2026-07-25",
         "time": "20:00",
         "location": "Bar Sociale, Via Padova",
@@ -70,7 +70,7 @@ EVENTS: List[dict] = [
     {
         "id": "evt-walk-02",
         "title": "Trekking Urbano — Street Art Edition",
-        "category": "Passeggiate",
+        "category": "TRAMonti",
         "date": "2026-09-19",
         "time": "15:00",
         "location": "Quartiere Isola",
@@ -87,6 +87,8 @@ async def root():
 @router.get("/events", response_model=List[Event])
 async def get_events():
     try:
+        from routes.progetti import ensure_categorie_eventi  # qui, per non importare i progetti all'avvio
+        await ensure_categorie_eventi()
         docs = await db.events.find({"is_draft": {"$ne": True}}, {"_id": 0, "image_data": 0}).sort("date", 1).to_list(1000)
         return docs or []
     except Exception as e:

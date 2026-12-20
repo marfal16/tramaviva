@@ -8,8 +8,9 @@ import { GamePledges } from "./GamePledges";
 import { fetchEvents } from "../lib/eventsApi";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import PlaceLink from "./PlaceLink";
+import { GAMES_CATEGORY } from "../lib/eventCategories";
 
-export const GAMES_CATEGORY = "Giochi";
+export { GAMES_CATEGORY }; // categoria degli eventi = nome del club
 export const WHATSAPP_TRAMA_TRATTA = "https://chat.whatsapp.com/Jcu4uGXykD4Gez3byMdTZP";
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 

@@ -19,6 +19,57 @@ import PrintSignupsModal from "./AdminPrintSignups";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import { StaffRuoli, useApi } from "./Gestione";
 import RegistroAttivita from "./AdminRegistro";
+import { CLUBS_CONFIG } from "../clubsConfig";
+
+// Progetti pubblicati, per il campo «Progetto o club» del modulo evento (una richiesta per visita)
+let publicProjectsCache = null;
+const loadPublicProjects = () => {
+  if (!publicProjectsCache) {
+    publicProjectsCache = axios.get(`${process.env.REACT_APP_BACKEND_URL}/api/projects`)
+      .then((r) => (Array.isArray(r.data) ? r.data : []))
+      .catch(() => { publicProjectsCache = null; return []; });
+  }
+  return publicProjectsCache;
+};
+
+// Nomi dei club che hanno eventi: sono anche la categoria dei loro eventi
+const CLUB_CATEGORIES = CLUBS_CONFIG.filter((c) => c.eventCategory).map((c) => c.eventCategory);
+
+// La categoria di un evento è il progetto o il club a cui appartiene. Sotto: dove compare nel sito
+// (il suo progetto o club, più i progetti che mostrano anche i suoi eventi, come la Bottega coi Laboratori).
+const EventCategoryField = ({ form, setForm }) => {
+  const [projects, setProjects] = useState([]);
+  useEffect(() => { loadPublicProjects().then(setProjects); }, []);
+  const known = [...projects.map((p) => p.title), ...CLUB_CATEGORIES];
+  const own = projects.find((p) => p.title === form.category);
+  const club = CLUBS_CONFIG.find((c) => c.eventCategory && c.eventCategory === form.category);
+  const also = projects.filter((p) => p.title !== form.category && (p.event_categories || []).includes(form.category));
+  return (
+    <label className="block sm:col-span-2">
+      <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/70 mb-1">Progetto o club</div>
+      <select value={form.category || ""} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+        className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 text-tv-green-deep outline-none">
+        <option value="">— Scegli —</option>
+        {form.category && projects.length > 0 && !known.includes(form.category) && (
+          <option value={form.category}>{form.category} (non è più un progetto)</option>
+        )}
+        <optgroup label="Progetti">
+          {projects.map((p) => <option key={p.slug} value={p.title}>{p.title}</option>)}
+        </optgroup>
+        <optgroup label="Club">
+          {CLUB_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </optgroup>
+      </select>
+      <div className="mt-1 text-xs text-tv-green-deep/60">
+        {own || club ? (
+          <>Nel sito compare in <strong>{own ? `${own.title} (progetto)` : `${club.label} (club)`}</strong>
+            {also.length > 0 && <> e anche in <strong>{also.map((p) => p.title).join(", ")}</strong></>}, oltre che nel calendario.</>
+        ) : form.category ? "Questo progetto non è online: l'evento compare solo nel calendario."
+          : "Scegli il progetto o il club a cui appartiene l'evento."}
+      </div>
+    </label>
+  );
+};
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -189,7 +240,6 @@ const sectionAllowed = (permSet, key) => !SECTION_PERMS[key] || SECTION_PERMS[ke
 // flat list for compatibility (badge logic, etc.)
 const NAV = NAV_GROUPS.flatMap(g => g.single ? [{ key: g.key, label: g.label, icon: g.icon }] : (g.items || []));
 
-const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT", "Giochi", "Cineforum", "Club del Libro"];
 
 const fmtItDate = (v) => {
   if (!v) return "";
@@ -4238,7 +4288,7 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
           ) : tab === "boardgames" ? (
             <BoardGamesManager token={token} />
           ) : tab === "projects" ? (
-            <ProjectsManager token={token} eventCategories={CATEGORIES} />
+            <ProjectsManager token={token} clubCategories={CLUB_CATEGORIES} />
           ) : tab === "privacy" ? (
             <PrivacyManager token={token} />
           ) : tab === "staff" && can("ruoli.gestisci") ? (
@@ -6131,7 +6181,7 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
           max_participants: initial.max_participants ?? ((initial.spots ?? 0) + confirmedForEvent),
         }
       : {
-          title: "", category: CATEGORIES[0], date: "", time: "19:00",
+          title: "", category: "", date: "", time: "19:00",
           location: "", maps_url: "", description: "", emoji: "✨", spots: 20, max_participants: 20, featured: false, gold: false, contributo: 0,
           contributo_note: "", non_rimborsabile: false, solo_soci: false,
           contributo_volontario: false, consumazione_struttura: false, opzioni_label: "", opzioni_custom: "",
@@ -6190,6 +6240,10 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
       toast.error("Servono almeno il titolo e la data.");
       return;
     }
+    if (!form.category) {
+      toast.error("Scegli il progetto o il club a cui appartiene l'evento.");
+      return;
+    }
     setSaving(true);
     try {
       const maxP = Number(form.max_participants) >= 0 ? Number(form.max_participants) : 20;
@@ -6241,14 +6295,7 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Titolo *" value={form.title} onChange={change("title")} required />
-          <label className="block">
-            <div className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/70 mb-1">Categoria</div>
-            <select value={form.category} onChange={change("category")} className="w-full px-4 py-3 rounded-2xl bg-white border border-tv-green-deep/15 text-tv-green-deep outline-none">
-              <option value="">— Scegli —</option>
-              {form.category && !CATEGORIES.includes(form.category) && <option value={form.category}>{form.category}</option>}
-              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </label>
+          <EventCategoryField form={form} setForm={setForm} />
           <Field label="Data *" type="date" value={form.date} onChange={change("date")} required />
           <Field label="Ora" type="time" value={form.time} onChange={change("time")} />
           <Field label="Luogo (nome del locale)" value={form.location} onChange={change("location")} />

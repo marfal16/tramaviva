@@ -104,7 +104,7 @@ PERMESSO_PER_COLLEZIONE = {
 CATEGORIA_DEL_CLUB = {
     "club.libro": "Club del Libro",
     "club.cinema": "Cineforum",
-    "club.giochi": "Giochi",
+    "club.giochi": "La Trama è Tratta",
 }
 PERMESSI_PARTNER = {"eventi.gestisci", "prenotazioni.gestisci"}
 # chi vede i partecipanti (su tutti gli eventi, o su un evento se li ha solo lì)

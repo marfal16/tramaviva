@@ -14,6 +14,7 @@ import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import PlaceLink from "./PlaceLink";
 import { fetchEvents } from "../lib/eventsApi";
 import { rememberBooking } from "../lib/bookings";
+import { CATEGORY_STYLE, categoryChip, categoryDot, categoryStyle } from "../lib/eventCategories";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -23,32 +24,8 @@ const fmtDate = (iso) => {
   return d.toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
 };
 
-export const categoryColor = {
-  "Laboratori Artistici": "bg-tv-orange text-tv-green-deep",
-  "Eventi Sociali": "bg-tv-green text-tv-green-deep",
-  "Passeggiate": "bg-tv-sky text-tv-green-deep",
-  "Screening Salute": "bg-tv-bordeaux text-tv-cream",
-  "Corsi IT": "bg-tv-sky text-tv-green-deep",
-  // L'arancione è già dei laboratori: sulle card le serate giochi usano il verde scuro, la pagina del club l'arancione
-  "Giochi": "bg-tv-green-deep text-tv-cream",
-  "Cineforum": "bg-tv-sky text-tv-green-deep",
-  // il bordeaux pieno è dello screening salute: il club del libro usa la sua versione chiara
-  "Club del Libro": "bg-[#E8CDD2] text-tv-bordeaux",
-};
-
-// Colori del calendario: stessa palette delle etichette categoria sulle card
-const categoryDot = {
-  "Laboratori Artistici": "#F99C2C",
-  "Eventi Sociali": "#A7B94C",
-  "Passeggiate": "#92C8B9",
-  "Screening Salute": "#5D1723",
-  "Corsi IT": "#8FC2E5",
-  "Giochi": "#2D3A18",
-  "Cineforum": "#8FC2E5",
-  "Club del Libro": "#B5838D",
-};
-// Categorie su fondo scuro: numero del giorno in crema invece che verde scuro
-const darkCategories = new Set(["Screening Salute", "Giochi"]);
+// Colori delle categorie (= progetti e club): lib/eventCategories.js. `categoryColor` resta per chi lo importa.
+export const categoryColor = Object.fromEntries(Object.entries(CATEGORY_STYLE).map(([k, v]) => [k, v.chip]));
 
 const sameDay = (a, b) =>
   a.getFullYear() === b.getFullYear() &&
@@ -665,7 +642,7 @@ export const EventCard = ({ ev, compact = false, past = false }) => {
         <div className="flex items-center gap-2 flex-wrap">
           <span
             className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-              categoryColor[ev.category] || "bg-tv-sky text-tv-green-deep"
+              categoryChip(ev.category)
             }`}
           >
             {ev.category}
@@ -800,7 +777,7 @@ export const PastEventCard = ({ ev, tilt }) => {
         )}
       </div>
       <div className="px-1.5 pt-3">
-        <span className={`inline-block max-w-full truncate align-top px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${categoryColor[ev.category] || "bg-tv-sky text-tv-green-deep"}`}>
+        <span className={`inline-block max-w-full truncate align-top px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${categoryChip(ev.category)}`}>
           {ev.category}
         </span>
         <h3 className="mt-1.5 font-display font-black text-sm md:text-base leading-tight text-tv-green-deep line-clamp-2">
@@ -840,7 +817,7 @@ const CalendarPreviewCard = ({ ev }) => {
       </Link>
       <div className="flex-1 p-6 flex flex-col">
         <div className="flex items-center gap-2 flex-wrap mb-3">
-          <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${categoryColor[ev.category] || "bg-tv-sky text-tv-green-deep"}`}>
+          <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${categoryChip(ev.category)}`}>
             {ev.category}
           </span>
           {past && (
@@ -914,7 +891,7 @@ const CalendarView = ({ events, pickedDate, setPickedDate, onParticipate }) => {
   // Modifiers for react-day-picker: one per category
   const modifiers = useMemo(() => {
     const m = { hasEvent: eventDates.map((e) => e.date) };
-    Object.keys(categoryDot).forEach((cat) => {
+    [...new Set(eventDates.map((e) => e.category))].forEach((cat) => {
       m[`cat-${cat}`] = eventDates.filter((e) => e.category === cat).map((e) => e.date);
     });
     return m;
@@ -927,14 +904,14 @@ const CalendarView = ({ events, pickedDate, setPickedDate, onParticipate }) => {
     if (dayEvents.length === 0) return <span>{day.getDate()}</span>;
 
     const cats = [...new Set(dayEvents.map((e) => e.category))].slice(0, 3);
-    const colors = cats.map((c) => categoryDot[c] || categoryDot["Eventi Sociali"]);
+    const colors = cats.map((c) => categoryDot(c));
     const step = 100 / colors.length;
     const background = colors.length === 1
       ? colors[0]
       : `linear-gradient(135deg, ${colors.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
     const past = isPast(dayEvents[0].date);
     // Giorni passati: colore attenuato ma numero ben leggibile
-    const darkText = !past && cats.length === 1 && darkCategories.has(cats[0]);
+    const darkText = !past && cats.length === 1 && !!categoryStyle(cats[0]).dark;
 
     return (
       <span
@@ -998,9 +975,10 @@ const CalendarView = ({ events, pickedDate, setPickedDate, onParticipate }) => {
         />
         {/* Legend */}
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 justify-center">
-          {Object.entries(categoryDot).map(([cat, color]) => (
+          {/* solo i progetti e i club che hanno eventi nel calendario */}
+          {[...new Set(events.map((e) => e.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it")).map((cat) => (
             <div key={cat} className="flex items-center gap-1.5 text-xs text-tv-green-deep/75">
-              <span className="block w-3 h-3 rounded" style={{ backgroundColor: color }} />
+              <span className="block w-3 h-3 rounded" style={{ backgroundColor: categoryDot(cat) }} />
               {cat}
             </div>
           ))}

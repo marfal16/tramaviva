@@ -57,6 +57,8 @@ const EventiArchivio = named(() => import("./components/EventiArchivio"), "Event
 const ProgettiPage = named(() => import("./components/Progetti"), "ProgettiPage");
 const ProgettoDettaglio = named(() => import("./components/Progetti"), "ProgettoDettaglio");
 const LaTramaETratta = named(() => import("./components/LaTramaETratta"), "LaTramaETratta");
+const Tramonti = named(() => import("./components/ClubSemplice"), "Tramonti");
+const BarDelloSport = named(() => import("./components/ClubSemplice"), "BarDelloSport");
 const Ludoteca = named(() => import("./components/Ludoteca"), "Ludoteca");
 const GiocoDettaglio = named(() => import("./components/GiocoDettaglio"), "GiocoDettaglio");
 const Cineteca = named(() => import("./components/Cineteca"), "Cineteca");
@@ -262,6 +264,8 @@ const ROUTE_TITLES = {
   "/cineforum/cineteca": "Cineteca · Cineforum",
   "/club-del-libro/libreria": "Libreria · Club del Libro",
   "/la-trama-e-tratta": "La Trama è Tratta",
+  "/tramonti": "TRAMonti",
+  "/bar-dello-sport": "Bar dello Sport",
   "/la-trama-e-tratta/ludoteca": "Ludoteca · La Trama è Tratta",
   "/area-soci": "Area soci",
   "/login": "Accedi",
@@ -364,6 +368,8 @@ function App() {
           <Route path="/cineforum/cineteca" element={<Cineteca />} />
           <Route path="/cineforum/film/:slug" element={<FilmScheda />} />
           <Route path="/la-trama-e-tratta" element={<LaTramaETratta />} />
+          <Route path="/tramonti" element={<Tramonti />} />
+          <Route path="/bar-dello-sport" element={<BarDelloSport />} />
           <Route path="/la-trama-e-tratta/ludoteca" element={<Ludoteca />} />
           <Route path="/la-trama-e-tratta/giochi/:slug" element={<GiocoDettaglio />} />
           <Route path="/area-soci" element={<AreaSoci />} />

@@ -83,7 +83,7 @@ server.app.add_middleware(
 # ---- Dati di esempio ----
 def _evento(n, **campi):
     doc = {
-        "id": f"evt-locale-{n}", "slug": f"evento-locale-{n}", "title": "Evento", "category": "Aperitivi Sociali",
+        "id": f"evt-locale-{n}", "slug": f"evento-locale-{n}", "title": "Evento", "category": "Incontri & Eventi",
         "date": "2027-01-16", "time": "19:00", "location": "Sede Trama Viva", "description": "Evento di prova.",
         "emoji": "🍹", "spots": 20, "max_participants": 20, "contributo": 0.0,
     }
@@ -95,11 +95,11 @@ async def carica_dati_di_esempio():
     now = datetime.now(timezone.utc).isoformat()
     await db.events.insert_many([
         _evento(1, title="Aperitivo di benvenuto", description="Un aperitivo per conoscerci. Gratuito.", featured=True),
-        _evento(2, title="Serata giochi da tavolo", category="Giochi", emoji="🎲", date="2027-01-22", time="20:30",
+        _evento(2, title="Serata giochi da tavolo", category="La Trama è Tratta", emoji="🎲", date="2027-01-22", time="20:30",
                 description="Porta il tuo gioco preferito!"),
         _evento(3, title="Cineforum: serata film", category="Cineforum", emoji="🎬", date="2027-01-29", time="21:00",
                 description="Proponi un film e vota quello da vedere."),
-        _evento(4, title="Laboratorio creativo", category="Laboratori", emoji="🎨", date="2027-02-06", time="16:00",
+        _evento(4, title="Laboratorio creativo", category="Laboratori Artistici", emoji="🎨", date="2027-02-06", time="16:00",
                 contributo=10.0, spots=3, max_participants=3, description="Posti limitati, contributo 10 €."),
         _evento(5, title="Evento solo soci", emoji="🔒", date="2027-02-13", solo_soci=True,
                 description="Riservato a chi è nel registro soci."),

@@ -165,8 +165,9 @@ def _clean_http_url(v: Optional[str]) -> Optional[str]:
 
 # Il catalogo è una copia di quello di TramaRoll (script `catalog:export-boardgames` di TramaRoll, file caricato
 # dall'admin). Le copertine si ricopiano su Cloudinary a gruppi, così il sito non dipende da TramaRoll.
-# Nelle serate della categoria "Giochi" i soci dicono quali giochi portano.
-GAMES_CATEGORY = "Giochi"
+# Nelle serate del club «La Trama è Tratta» i soci dicono quali giochi portano.
+# La categoria di un evento è il nome del progetto o del club a cui appartiene (vedi routes/progetti.py).
+GAMES_CATEGORY = "La Trama è Tratta"
 
 def _search_text(*parts) -> str:
     import unicodedata
