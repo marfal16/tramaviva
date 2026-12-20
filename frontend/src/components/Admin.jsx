@@ -118,7 +118,7 @@ const NAV_GROUPS = [
   {
     group: true, groupKey: "events", label: "Eventi", icon: CalendarPlus,
     items: [
-      { key: "events",        label: "Gestione eventi",  icon: CalendarPlus },
+      { key: "events",        label: "Descrizione eventi", icon: CalendarPlus },
       { key: "event-signups", label: "Richieste eventi", icon: Calendar },
       { key: "calendario",    label: "Calendario",       icon: Grid3x3 },
       { key: "idee",          label: "Idee",             icon: Lightbulb },
