@@ -166,6 +166,8 @@ Ora che hai l'URL del frontend (es. `https://tramaviva.vercel.app`), torna sul p
 ### 4.4 Primo Amministratore e ruoli dello staff
 L'account `direttivo@tramavivaaps.com` diventa **Amministratore** la prima volta che completa il recupero password
 (così dimostra di leggere quella casella: la registrazione da sola non verifica l'email).
+0. La registrazione accetta solo email presenti nel **Registro soci**: se `direttivo@tramavivaaps.com`
+   non c'è, aggiungila prima da `/admin` (password condivisa) → Registro Soci.
 1. Se l'account non esiste ancora, registrati su `/registrati` con `direttivo@tramavivaaps.com`.
 2. Vai su `/password-dimenticata`, inserisci quell'email e apri il link che arriva nella casella.
 3. Scegli la nuova password: da quel momento l'account è Amministratore.
