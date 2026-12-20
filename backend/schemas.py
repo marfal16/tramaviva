@@ -115,6 +115,7 @@ class Event(BaseModel):
     consumazione_struttura: bool = False  # i partecipanti pagano una consumazione direttamente al locale
     opzioni_label: Optional[str] = None
     opzioni_custom: Optional[str] = None
+    sentiero_id: str = ""  # uscite di TRAMonti: il sentiero del catalogo (routes/sentieri.py)
 
 def _clean_maps_url(v):
     """Link di Maps: solo http(s). None = non cambiare, stringa vuota = togli il link."""
@@ -154,6 +155,7 @@ class EventCreate(BaseModel):
     opzioni_label: Optional[str] = None
     opzioni_custom: Optional[str] = None
     maps_url: Optional[str] = None
+    sentiero_id: str = ""
     image_pos_x: float = Field(default=50.0, ge=0, le=100)
     image_pos_y: float = Field(default=50.0, ge=0, le=100)
     image_fit: str = "cover"
@@ -189,6 +191,7 @@ class EventUpdate(BaseModel):
     opzioni_label: Optional[str] = None
     opzioni_custom: Optional[str] = None
     maps_url: Optional[str] = None
+    sentiero_id: Optional[str] = None  # "" = nessun sentiero
     image_pos_x: Optional[float] = Field(default=None, ge=0, le=100)
     image_pos_y: Optional[float] = Field(default=None, ge=0, le=100)
     image_fit: Optional[str] = None

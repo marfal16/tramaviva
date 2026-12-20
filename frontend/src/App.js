@@ -59,6 +59,8 @@ const ProgettoDettaglio = named(() => import("./components/Progetti"), "Progetto
 const LaTramaETratta = named(() => import("./components/LaTramaETratta"), "LaTramaETratta");
 const Tramonti = named(() => import("./components/ClubSemplice"), "Tramonti");
 const Ludoteca = named(() => import("./components/Ludoteca"), "Ludoteca");
+const SentieriCatalogo = named(() => import("./components/Sentieri"), "SentieriCatalogo");
+const SentieroScheda = named(() => import("./components/Sentieri"), "SentieroScheda");
 const GiocoDettaglio = named(() => import("./components/GiocoDettaglio"), "GiocoDettaglio");
 const Cineteca = named(() => import("./components/Cineteca"), "Cineteca");
 const Libreria = named(() => import("./components/Libreria"), "Libreria");
@@ -264,6 +266,7 @@ const ROUTE_TITLES = {
   "/club-del-libro/libreria": "Libreria · Club del Libro",
   "/la-trama-e-tratta": "La Trama è Tratta",
   "/tramonti": "TRAMonti",
+  "/tramonti/sentieri": "Sentieri campani · TRAMonti",
   "/la-trama-e-tratta/ludoteca": "Ludoteca · La Trama è Tratta",
   "/area-soci": "Area soci",
   "/login": "Accedi",
@@ -367,6 +370,8 @@ function App() {
           <Route path="/cineforum/film/:slug" element={<FilmScheda />} />
           <Route path="/la-trama-e-tratta" element={<LaTramaETratta />} />
           <Route path="/tramonti" element={<Tramonti />} />
+          <Route path="/tramonti/sentieri" element={<SentieriCatalogo />} />
+          <Route path="/tramonti/sentieri/:slug" element={<SentieroScheda />} />
           {/* Bar dello Sport era un club: ora è un progetto */}
           <Route path="/bar-dello-sport" element={<Navigate to="/progetti/bar-dello-sport" replace />} />
           <Route path="/la-trama-e-tratta/ludoteca" element={<Ludoteca />} />

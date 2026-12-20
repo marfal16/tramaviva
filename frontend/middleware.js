@@ -48,6 +48,7 @@ const SITEMAP_PAGES = [
   ['/la-trama-e-tratta', '0.8'],
   ['/la-trama-e-tratta/ludoteca', '0.5'],
   ['/tramonti', '0.8'],
+  ['/tramonti/sentieri', '0.6'],
   ['/iscrizione', '0.6'],
   ['/supportaci', '0.6'],
   ['/privacy-policy', '0.2'],
@@ -68,10 +69,13 @@ async function fetchJson(path) {
 }
 
 async function sitemap() {
-  const [events, projects] = await Promise.all([fetchJson('/api/events'), fetchJson('/api/projects')]);
+  const [events, projects, sentieri] = await Promise.all([fetchJson('/api/events'), fetchJson('/api/projects'), fetchJson('/api/sentieri')]);
   const urls = SITEMAP_PAGES.map(([path, priority]) => ({ loc: SITE + path, priority }));
   for (const p of projects) {
     if (p && p.slug) urls.push({ loc: `${SITE}/progetti/${encodeURIComponent(p.slug)}`, priority: '0.7' });
+  }
+  for (const s of sentieri) {
+    if (s && s.slug) urls.push({ loc: `${SITE}/tramonti/sentieri/${encodeURIComponent(s.slug)}`, priority: '0.5' });
   }
   for (const ev of events) {
     const id = ev && (ev.slug || ev.id);

@@ -27,6 +27,7 @@ def _chi_risponde(method, path):
     ("/api/admin/game-reviews/x", "admin_delete_game_review"),
     ("/api/admin/boardgames/x", "admin_delete_local_boardgame"),
     ("/api/admin/movies/x", "admin_delete_movie"),
+    ("/api/admin/sentieri/x", "admin_delete_sentiero"),
     # qui risponde la cancellazione generica (le funzioni specifiche, registrate dopo, non vengono usate)
     ("/api/admin/event-signups/x", "admin_delete"),
     ("/api/admin/books/x", "admin_delete"),

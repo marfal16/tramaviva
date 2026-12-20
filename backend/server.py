@@ -12,6 +12,7 @@ from starlette.middleware.cors import CORSMiddleware
 from registro import RegistroAttivita
 from core import client, db, logger, make_slug
 from routes import (
+    sentieri,
     eventi,
     contatti,
     tesseramento,
@@ -48,6 +49,7 @@ app = FastAPI(title="Trama Viva APS")
 # state usate perché risponde lei (prenotazioni, libri, film, recensioni, proposte, calendario).
 # Spostarla cambia quale codice risponde: c'è un test che controlla questo ordine.
 for _module in (
+    sentieri,  # prima di eliminazioni: la cancellazione generica intercetterebbe la sua DELETE
     eventi,
     contatti,
     tesseramento,
@@ -94,8 +96,8 @@ app.add_middleware(RegistroAttivita, fastapi_app=app)
 # configurazioni di Club/Cineforum (countdown e proclamazione del vincitore), conteggi
 # iscritti e tutto ciò che richiede login o l'area admin.
 _EDGE_CACHE_RULES = [
-    (re.compile(r"^/api/(events|projects|books|films|ambiti)$"), 60),
-    (re.compile(r"^/api/(events|projects|books|films)/[^/]+$"), 60),
+    (re.compile(r"^/api/(events|projects|books|films|ambiti|sentieri)$"), 60),
+    (re.compile(r"^/api/(events|projects|books|films|sentieri)/[^/]+$"), 60),
     (re.compile(r"^/api/projects/[^/]+/photos$"), 300),
     (re.compile(r"^/api/boardgames/search$"), 300),  # cambia solo quando l'admin importa il catalogo
     (re.compile(r"^/api/boardgames(/rows)?$"), 60),  # catalogo con la media delle recensioni

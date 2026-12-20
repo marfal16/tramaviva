@@ -10,6 +10,7 @@ import CoverSearchWidget from "./CoverSearchWidget";
 import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
 import ProjectsManager from "./AdminProjects";
+import { SentieriManager, SentieroField } from "./AdminSentieri";
 import { PROJECT_ICONS, PROJECT_COLORS } from "./Progetti";
 import Biblioteca, { Cineteca } from "./AdminBiblioteca";
 import BoardGamesManager from "./AdminBoardGames";
@@ -4312,14 +4313,19 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
           ) : tab === "projects" ? (
             <ProjectsManager token={token} clubCategories={CLUB_CATEGORIES} ambitoIniziale={projectsAmbito} />
           ) : tab === "tramonti" ? (
-            <EventsManager
-              categoria="TRAMonti"
-              events={data.events}
-              onCreate={() => setEventEditor({ nuovo: true, category: "TRAMonti" })}
-              onEdit={(ev) => setEventEditor(ev)}
-              onDelete={(id) => remove("events", id)}
+            <TramontiAdmin
               token={token}
-              onReload={loadAll}
+              uscite={
+                <EventsManager
+                  categoria="TRAMonti"
+                  events={data.events}
+                  onCreate={() => setEventEditor({ nuovo: true, category: "TRAMonti" })}
+                  onEdit={(ev) => setEventEditor(ev)}
+                  onDelete={(id) => remove("events", id)}
+                  token={token}
+                  onReload={loadAll}
+                />
+              }
             />
           ) : tab === "privacy" ? (
             <PrivacyManager token={token} />
@@ -6053,6 +6059,24 @@ const IdeasManager = forwardRef(({ token }, ref) => {
 
 // ─── Events manager con storico ───────────────────────────────────────────────
 
+// Sezione TRAMonti: le uscite del club e il catalogo dei sentieri
+const TramontiAdmin = ({ token, uscite }) => {
+  const [vista, setVista] = useState("uscite");
+  return (
+    <div className="space-y-6">
+      <div className="inline-flex p-1 rounded-full bg-white border border-tv-green-deep/10" role="tablist">
+        {[["uscite", "Uscite"], ["sentieri", "Sentieri"]].map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={vista === k} onClick={() => setVista(k)}
+            className={`px-5 py-2 rounded-full text-sm font-bold ${vista === k ? "bg-tv-green-deep text-tv-cream" : "text-tv-green-deep/70 hover:text-tv-green-deep"}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {vista === "uscite" ? uscite : <SentieriManager token={token} />}
+    </div>
+  );
+};
+
 const EventsManager = ({ events: tuttiGliEventi, onCreate, onEdit, onDelete, token, onReload, vista = "lista", categoria = null }) => {
   const view = vista;
   // Con «categoria» la lista mostra solo gli eventi di quel club (es. le uscite di TRAMonti)
@@ -6215,13 +6239,14 @@ const EventEditor = ({ token, initial, categoriaIniziale = "", signups = [], onC
           ...initial,
           category: initial.category || "",
           maps_url: initial.maps_url || "",
+          sentiero_id: initial.sentiero_id || "",
           image_pos_x: initial.image_pos_x ?? 50,
           image_pos_y: initial.image_pos_y ?? 50,
           image_fit: initial.image_fit || "cover",
           max_participants: initial.max_participants ?? ((initial.spots ?? 0) + confirmedForEvent),
         }
       : {
-          title: "", category: categoriaIniziale, date: "", time: "19:00",
+          title: "", category: categoriaIniziale, sentiero_id: "", date: "", time: "19:00",
           location: "", maps_url: "", description: "", emoji: "✨", spots: 20, max_participants: 20, featured: false, gold: false, contributo: 0,
           contributo_note: "", non_rimborsabile: false, solo_soci: false,
           contributo_volontario: false, consumazione_struttura: false, opzioni_label: "", opzioni_custom: "",
@@ -6336,6 +6361,7 @@ const EventEditor = ({ token, initial, categoriaIniziale = "", signups = [], onC
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Titolo *" value={form.title} onChange={change("title")} required />
           <EventCategoryField form={form} setForm={setForm} />
+          {form.category === "TRAMonti" && <SentieroField form={form} setForm={setForm} />}
           <Field label="Data *" type="date" value={form.date} onChange={change("date")} required />
           <Field label="Ora" type="time" value={form.time} onChange={change("time")} />
           <Field label="Luogo (nome del locale)" value={form.location} onChange={change("location")} />

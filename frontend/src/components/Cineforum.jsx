@@ -10,6 +10,8 @@ const WHATSAPP_CINEFORUM = "https://chat.whatsapp.com/IXeTAXUIfdK54NiJEaO7Pt";
 
 import { FILM_GENRES, LAST_MONTHLY_VOTE, usesMonthlyVote } from "../lib/films";
 import { MoviePicks } from "./MoviePicks";
+import { sortPastDesc } from "./Eventi";
+import { ClubBody, ClubHero, ClubSection, ClubNext, ClubNone, ClubNextSkeleton, ClubLater, ClubPast, byDateAsc } from "./ClubLayout";
 export { FILM_GENRES };
 
 const fmtDay = (iso) => {
@@ -1215,31 +1217,10 @@ const FilmProposalsSection = ({ month }) => {
 };
 
 // ── Pagina principale ────────────────────────────────────────────────────────
-// Link al gruppo WhatsApp del cineforum
-const WhatsAppCineforumLink = () => (
-  <a href={WHATSAPP_CINEFORUM} target="_blank" rel="noopener noreferrer"
-     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm font-bold text-tv-green-deep hover:bg-tv-mint/30 transition-colors">
-    <MessageCircle size={16} className="text-[#128C4B]" aria-hidden="true" /> Gruppo WhatsApp
-    <span className="sr-only">(si apre in una nuova scheda)</span>
-  </a>
-);
-
-// La prossima serata: quando, dove, e che film (scelto, da votare col voto del mese, o da votare da prenotati)
-const NextEvening = ({ ev }) => (
-  <div className="rounded-[2rem] bg-tv-sky text-tv-green-deep p-6 md:p-8 flex flex-col md:flex-row md:items-center gap-5">
-    <div className="flex-1 min-w-0">
-      <h3 className="font-display font-black text-2xl md:text-3xl leading-tight">{ev.title.trim()}</h3>
-      <p className="mt-2 font-semibold first-letter:uppercase">
-        {new Date(ev.date).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}
-        {ev.time ? ` · ${ev.time}` : ""}{ev.location ? ` · ${ev.location}` : ""}
-      </p>
-    </div>
-    <Link to={`/eventi/${ev.slug || ev.id}#prenota`}
-      className="shrink-0 inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-tv-green-deep text-tv-cream font-bold text-sm hover:bg-tv-green-deep/85 transition-colors">
-      {ev.spots <= 0 ? "Lista d'attesa" : "Prenotati"} <ArrowRight size={15} aria-hidden="true" />
-    </Link>
-  </div>
-);
+// Schema comune dei club (ClubLayout.jsx): apertura, prossima serata, in arrivo, proposte e voti,
+// dal catalogo (la cineteca), serate passate.
+const CINE_TINT = "bg-tv-sky";
+const CINE_GRUPPO = { href: WHATSAPP_CINEFORUM, label: "Entra nel gruppo WhatsApp", whatsapp: true };
 
 const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 
@@ -1276,97 +1257,80 @@ export const Cineforum = () => {
 
   // Un solo voto alla volta: quello del mese fino a dicembre 2026, poi quello della serata
   const serate = events.filter(e => e.category === "Cineforum");
-  const next = serate.filter(e => new Date(e.date) >= dayStart()).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  const futuri = serate.filter(e => new Date(e.date) >= dayStart()).sort(byDateAsc);
+  const [next, ...later] = futuri;
+  const passate = sortPastDesc(serate.filter(e => new Date(e.date) < dayStart())).slice(0, 8);
   const lastMonthlyDone = serate.some(e => String(e.date).startsWith(LAST_MONTHLY_VOTE) && new Date(e.date) < dayStart());
   const monthlyVote = new Date() < new Date(2027, 0, 1) && (next ? usesMonthlyVote(next) : !lastMonthlyDone);
   const nothingPlanned = !next && !monthlyVote;
 
   return (
-    <div className="bg-tv-cream">
-      {/* Apertura */}
-      <section className="pt-32 pb-10 md:pt-40 md:pb-12 px-6 md:px-10">
-        <div className="mx-auto max-w-5xl">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-tv-sky/90 text-tv-green-deep text-xs font-bold uppercase tracking-wider mb-6">
-            <Film size={13} aria-hidden="true" /> Cineforum · Trama Viva APS
-          </div>
-          <h1 className="font-display font-black text-5xl md:text-6xl lg:text-7xl leading-[0.93] tracking-tight text-tv-green-deep">
-            Stessa sala, <span className="italic font-light text-tv-sky">sguardi diversi</span>.
-          </h1>
-          <p className="mt-5 max-w-xl text-lg text-tv-green-deep/75">
-            Scegliamo un film, lo guardiamo insieme e poi ne parliamo.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <WhatsAppCineforumLink />
-            <Link to="/cineforum/cineteca"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-tv-green-deep/15 text-sm font-bold text-tv-green-deep hover:bg-tv-sky/30 transition-colors">
-              <Film size={16} aria-hidden="true" /> Cineteca: tutti i film proposti, per genere
-            </Link>
-          </div>
-        </div>
-      </section>
+    <ClubBody>
+      <ClubHero
+        Icon={Film} name="Cineforum" tint={CINE_TINT}
+        titleStart="Stessa sala," titleEnd="sguardi diversi" titleEndClass="text-tv-sky"
+        intro="Scegliamo un film, lo guardiamo insieme e poi ne parliamo."
+        group={CINE_GRUPPO}
+        catalog={{ to: "/cineforum/cineteca", label: "La cineteca", Icon: Film }}
+      />
 
       {loading ? (
-        <div className="text-center text-tv-green-deep/75 py-24">Caricamento…</div>
+        <div className="mt-16"><ClubNextSkeleton tint={CINE_TINT} /></div>
       ) : (
         <>
-          {/* 1. Adesso: la prossima serata e il suo film */}
-          <section className="pb-16 md:pb-20 px-6 md:px-10" aria-labelledby="cine-adesso">
-            <div className="mx-auto max-w-5xl">
-              <h2 id="cine-adesso" className="mb-5 font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">Prossima serata</h2>
-              {next ? <NextEvening ev={next} /> : (
-                <p className="rounded-[2rem] bg-white border border-tv-green-deep/10 p-6 text-tv-green-deep/80">
-                  {nothingPlanned ? "La data della prossima serata arriva presto: la annunciamo nel gruppo WhatsApp." : "La data arriva presto. Intanto scegliamo il film."}
-                </p>
-              )}
-              {inVisione.length > 0 && (
-                <div className="mt-8">
-                  <h3 className="mb-4 font-display font-black text-2xl text-tv-green-deep leading-tight">Guardiamo</h3>
-                  <div className="grid gap-4">
-                    {inVisione.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
-                  </div>
+          {/* 2. Prossima serata e il film che guardiamo */}
+          <section className="mt-16 md:mt-20" aria-labelledby="club-prossimo">
+            <h2 id="club-prossimo" className="sr-only">Prossima serata</h2>
+            {next ? <ClubNext ev={next} label="Prossima serata" tint={CINE_TINT} /> : (
+              <ClubNone Icon={Film} title="Nuove serate in arrivo"
+                text={nothingPlanned ? "La data della prossima serata arriva presto: la annunciamo nel gruppo WhatsApp." : "La data arriva presto. Intanto scegliamo il film."}
+                link={CINE_GRUPPO} />
+            )}
+            {inVisione.length > 0 && (
+              <div className="mt-8">
+                <h3 className="mb-4 font-display font-black text-2xl text-tv-green-deep leading-tight">Guardiamo</h3>
+                <div className="grid gap-4">
+                  {inVisione.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
                 </div>
-              )}
-              {monthlyVote
-                ? <FilmProposalsSection month={LAST_MONTHLY_VOTE} />
-                : next && <MoviePicks eventId={next.id} title="Che film guardiamo?" className="mt-5" bookingHref={`/eventi/${next.slug || next.id}#prenota`} />}
-            </div>
+              </div>
+            )}
           </section>
 
-          {/* 2. In arrivo */}
-          {prossimi.length > 0 && (
-            <section className="pb-16 md:pb-20 px-6 md:px-10" aria-labelledby="cine-arrivo">
-              <div className="mx-auto max-w-5xl">
-                <h2 id="cine-arrivo" className="mb-5 font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">In arrivo</h2>
-                <div className="grid md:grid-cols-2 gap-4">
-                  {prossimi.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
-                </div>
+          {/* 3. In arrivo: le serate successive e i film già scelti */}
+          <ClubLater events={later} title="In arrivo">
+            {prossimi.length > 0 && (
+              <div className={`grid md:grid-cols-2 gap-4 ${later.length ? "mt-6" : ""}`}>
+                {prossimi.map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} />)}
               </div>
+            )}
+          </ClubLater>
+
+          {/* 4. Il blocco proprio del club: proposte e voti */}
+          {(monthlyVote || next) && (
+            <section className="mt-16 md:mt-20">
+              {monthlyVote
+                ? <FilmProposalsSection month={LAST_MONTHLY_VOTE} />
+                : <MoviePicks eventId={next.id} title="Che film guardiamo?" bookingHref={`/eventi/${next.slug || next.id}#prenota`} />}
             </section>
           )}
 
-          {/* 3. Film visti: gli ultimi sei, il resto è nella cineteca */}
+          {/* 5. Dal catalogo: gli ultimi film visti, il resto è nella cineteca */}
           {conclusi.length > 0 && (
-            <section className="py-14 md:py-20 px-6 md:px-10 bg-tv-green-deep/[0.04]" aria-labelledby="cine-visti">
-              <div className="mx-auto max-w-5xl">
-                <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-                  <div>
-                    <h2 id="cine-visti" className="font-display font-black text-3xl md:text-4xl text-tv-green-deep leading-tight">Film visti</h2>
-                    <p className="mt-1 text-tv-green-deep/75">Tocca un film per leggere o scrivere una recensione.</p>
-                  </div>
-                  <Link to="/cineforum/cineteca" className="inline-flex items-center gap-1.5 text-sm font-bold text-tv-green-deep underline underline-offset-4 hover:text-tv-bordeaux">
-                    Vedi tutta la cineteca <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
-                </div>
-                <div className="grid grid-cols-3 md:grid-cols-6 gap-3 md:gap-4">
-                  {[...conclusi].sort((a, b) => String(b.screening_month || "").localeCompare(String(a.screening_month || ""))).slice(0, 6)
-                    .map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} poster />)}
-                </div>
+            <ClubSection id="club-catalogo" label="Dal catalogo" title="Film visti" dot="bg-tv-sky"
+              text="Tocca un film per leggere o scrivere una recensione."
+              action={{ to: "/cineforum/cineteca", label: "Vedi tutta la cineteca" }}>
+              <div className="grid grid-cols-3 md:grid-cols-6 gap-3 md:gap-4">
+                {[...conclusi].sort((a, b) => String(b.screening_month || "").localeCompare(String(a.screening_month || ""))).slice(0, 6)
+                  .map(f => <FilmCard key={f.id} film={f} reviewsByFilm={reviewsByFilm} events={events} poster />)}
               </div>
-            </section>
+            </ClubSection>
           )}
+
+          {/* 6. Le serate passate */}
+          <ClubPast events={passate} title="Le serate che abbiamo fatto" />
         </>
       )}
-    </div>
+    </ClubBody>
   );
 };
 
