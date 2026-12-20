@@ -435,33 +435,34 @@ const Gestione = ({ token, user, eventi, onRicarica }) => {
   const api = useApi(token);
   const [aperto, setAperto] = useState(null);
   const ruoli = user.ruoli || [];
-  const permessi = user.permessi || [];
+  const oggi = new Date().toISOString().slice(0, 10);
+  const prossimi = eventi.filter((ev) => !ev.date || String(ev.date).slice(0, 10) >= oggi);
 
   if (aperto) return <EventoGestito eventId={aperto} api={api} onIndietro={() => { setAperto(null); onRicarica(); }} />;
 
   return (
     <div className="space-y-4">
       {ruoli.length > 0 && (
-        <Card className="bg-tv-green-deep text-tv-cream border-0">
+        <div className="bg-tv-green-deep text-tv-cream rounded-[2rem] p-5 md:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display font-black text-lg">Pannello di gestione</h2>
-              <p className="text-sm text-tv-cream/70 mt-0.5">Le sezioni dell'associazione che ti sono affidate.</p>
+              <h2 className="font-display font-black text-lg text-tv-cream">Pannello di gestione</h2>
+              <p className="text-sm text-tv-cream/85 mt-0.5">Le sezioni dell'associazione che ti sono affidate.</p>
             </div>
             <Link to="/admin" className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-tv-cream text-tv-green-deep font-bold text-sm">
               Apri il pannello <ExternalLink size={14} />
             </Link>
           </div>
-        </Card>
+        </div>
       )}
 
       <Card>
-        <Titolo icon={Calendar} sub="Gli eventi che organizzi o di cui segui le prenotazioni (prossimi e degli ultimi 30 giorni).">Eventi che gestisco</Titolo>
-        {eventi.length === 0
-          ? <p className="text-sm text-tv-green-deep/50">Nessun evento da gestire in questo momento.</p>
+        <Titolo icon={Calendar} sub="I prossimi eventi che organizzi o di cui segui le prenotazioni.">Eventi che gestisco</Titolo>
+        {prossimi.length === 0
+          ? <p className="text-sm text-tv-green-deep/50">Nessun evento in programma da gestire.</p>
           : (
             <ul className="space-y-2">
-              {eventi.map((ev) => (
+              {prossimi.map((ev) => (
                 <li key={ev.id}>
                   <button type="button" onClick={() => setAperto(ev.id)}
                     className="w-full text-left p-4 rounded-3xl border border-tv-green-deep/8 hover:border-tv-green-deep/30 hover:bg-tv-mint/20 transition-all">
@@ -481,7 +482,6 @@ const Gestione = ({ token, user, eventi, onRicarica }) => {
           )}
       </Card>
 
-      {permessi.includes("ruoli.gestisci") && <StaffRuoli api={api} mioId={user.id} />}
     </div>
   );
 };

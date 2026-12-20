@@ -87,56 +87,44 @@ const Avatar = ({ user, onUpload, size = 96, hasGoldRing = false }) => {
 
 // ─── Editable field ───────────────────────────────────────────────────────────
 
-const EditableField = ({ label, value, onSave, multiline = false }) => {
+// Campo modificabile sulla banda verde (nome, bio)
+const CampoBanda = ({ value, onSave, multiline = false, placeholder, children, label }) => {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(value || "");
   const [saving, setSaving] = useState(false);
-
-  const handleSave = async () => {
-    setSaving(true);
-    await onSave(val);
-    setSaving(false);
-    setEditing(false);
-  };
-
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-xs font-bold uppercase tracking-wider text-tv-green-deep/75">{label}</span>
-        {!editing && (
-          <button onClick={() => setEditing(true)} className="text-tv-green-deep/75 hover:text-tv-green-deep transition-colors">
-            <Edit2 size={13} />
-          </button>
-        )}
+  const salva = async () => { setSaving(true); await onSave(val); setSaving(false); setEditing(false); };
+  if (editing) {
+    const cls = "flex-1 min-w-0 px-3 py-2 rounded-2xl bg-tv-cream/10 border border-tv-cream/30 focus:border-tv-cream focus:outline-none text-tv-cream placeholder:text-tv-cream/40";
+    return (
+      <div className="flex gap-2 items-start mt-1">
+        {multiline
+          ? <textarea aria-label={label} value={val} onChange={e => setVal(e.target.value)} rows={2} placeholder={placeholder} className={`${cls} text-sm resize-none`} />
+          : <input aria-label={label} value={val} onChange={e => setVal(e.target.value)} className={`${cls} text-lg font-bold`} />}
+        <button onClick={salva} disabled={saving} aria-label="Salva"
+          className="p-2 rounded-xl bg-tv-cream text-tv-green-deep disabled:opacity-50">
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+        </button>
+        <button aria-label="Annulla" onClick={() => { setVal(value || ""); setEditing(false); }}
+          className="p-2 rounded-xl bg-tv-cream/10 text-tv-cream hover:bg-tv-cream/20">
+          <X size={14} />
+        </button>
       </div>
-      {editing ? (
-        <div className="flex gap-2 items-start">
-          {multiline ? (
-            <textarea value={val} onChange={e => setVal(e.target.value)} rows={3}
-              className="flex-1 px-3 py-2 rounded-2xl border border-tv-green-deep/20 bg-tv-cream/40 focus:border-tv-green focus:outline-none text-sm text-tv-green-deep resize-none" />
-          ) : (
-            <input value={val} onChange={e => setVal(e.target.value)}
-              className="flex-1 px-3 py-2 rounded-2xl border border-tv-green-deep/20 bg-tv-cream/40 focus:border-tv-green focus:outline-none text-sm text-tv-green-deep" />
-          )}
-          <button onClick={handleSave} disabled={saving}
-            className="p-2 rounded-xl bg-tv-green-deep text-tv-cream hover:bg-tv-green-deep/85 transition-colors disabled:opacity-50">
-            {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-          </button>
-          <button aria-label="Annulla modifica" onClick={() => { setVal(value || ""); setEditing(false); }}
-            className="p-2 rounded-xl bg-tv-green-deep/10 text-tv-green-deep hover:bg-tv-green-deep/20 transition-colors">
-            <X aria-hidden="true" size={13} />
-          </button>
-        </div>
-      ) : (
-        <p className="text-sm text-tv-green-deep/75">{value || <span className="italic text-tv-green-deep/75">Non specificato</span>}</p>
-      )}
+    );
+  }
+  return (
+    <div className="group flex items-start gap-2">
+      {children}
+      <button onClick={() => { setVal(value || ""); setEditing(true); }} aria-label={`Modifica ${label}`} title={`Modifica ${label}`}
+        className="mt-1 p-1.5 rounded-lg text-tv-cream/60 hover:text-tv-cream hover:bg-tv-cream/10 shrink-0">
+        <Edit2 size={13} />
+      </button>
     </div>
   );
 };
 
 // ─── Change password ──────────────────────────────────────────────────────────
 
-const ChangePasswordForm = ({ token }) => {
+const ChangePasswordForm = ({ token, sempreAperto = false, onChiudi }) => {
   const { user, login } = useAuth();
   const [form, setForm] = useState({ current: "", next: "", confirm: "" });
   const [loading, setLoading] = useState(false);
@@ -161,17 +149,20 @@ const ChangePasswordForm = ({ token }) => {
       toast.success("Password aggiornata!");
       setForm({ current: "", next: "", confirm: "" });
       setOpen(false);
+      onChiudi && onChiudi();
     } catch { toast.error("Errore di connessione"); }
     finally { setLoading(false); }
   };
 
   return (
-    <div className="border-t border-tv-green-deep/10 pt-4">
-      <button onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-2 text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep transition-colors">
-        <Lock size={14} /> Cambia password
-      </button>
-      {open && (
+    <div className={sempreAperto ? "" : "border-t border-tv-green-deep/10 pt-4"}>
+      {!sempreAperto && (
+        <button onClick={() => setOpen(o => !o)}
+          className="flex items-center gap-2 text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep transition-colors">
+          <Lock size={14} /> Cambia password
+        </button>
+      )}
+      {(open || sempreAperto) && (
         <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3">
           {[["Password attuale", "current"], ["Nuova password", "next"], ["Conferma", "confirm"]].map(([label, key]) => (
             <div key={key}>
@@ -568,6 +559,7 @@ export const AreaSoci = () => {
   const { user, token, logout, setUser } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState("eventi");
+  const [cambioPassword, setCambioPassword] = useState(false);
 
   const [eventsData, setEventsData] = useState(null);
   const [memberInfo, setMemberInfo] = useState(null);
@@ -709,13 +701,14 @@ export const AreaSoci = () => {
   const isFondatore = memberInfo?.is_fondatore || !memberInfo?.tessera_number;
 
   // La scheda "Missioni" è nascosta (il codice resta, per riattivarla basta rimetterla in questa lista).
+  const oggiISO = new Date().toISOString().slice(0, 10);
+  const prossimiGestiti = eventiGestiti.filter(e => !e.date || String(e.date).slice(0, 10) >= oggiISO);
   const tabs = [
     { key: "eventi",  label: "I miei eventi", short: "Eventi",  icon: Calendar },
-    { key: "clubs",   label: "I nostri Club",  short: "Club",    icon: BookOpen },
-    { key: "profilo", label: "Profilo",        short: "Profilo", icon: Edit2 },
+    { key: "clubs",   label: "I miei Club",   short: "Club",    icon: BookOpen },
   ];
-  if ((user.ruoli || []).length > 0 || eventiGestiti.length > 0) {
-    tabs.push({ key: "gestione", label: "Gestione", short: "Gestione", icon: ShieldCheck });
+  if ((user.ruoli || []).length > 0 || prossimiGestiti.length > 0) {
+    tabs.push({ key: "gestione", label: "Gestisci", short: "Gestisci", icon: ShieldCheck });
   }
 
   return (
@@ -737,18 +730,44 @@ export const AreaSoci = () => {
                   </span>
                 )}
               </div>
-              <h1 className="font-display font-black text-3xl md:text-4xl leading-tight">{user.name}</h1>
-              <p className="text-sm text-tv-cream/60 mt-1">{user.email}</p>
-              {memberInfo?.tessera_number && (
-                <p className="text-xs text-tv-cream/40 mt-1">🎫 Tessera #{memberInfo.tessera_number}</p>
-              )}
+              <CampoBanda label="il nome" value={user.name} onSave={saveField("name")}>
+                <h1 className="font-display font-black text-3xl md:text-4xl leading-tight min-w-0 break-words">{user.name}</h1>
+              </CampoBanda>
+              <p className="text-sm text-tv-cream/70 mt-1 break-all">
+                {user.email}
+                {memberInfo?.tessera_number && <span> · Tessera #{memberInfo.tessera_number}</span>}
+                {memberInfo?.joined_at && <span> · Socio dal {fmtDate(memberInfo.joined_at)}</span>}
+              </p>
+              <CampoBanda label="la bio" value={user.bio} onSave={saveField("bio")} multiline placeholder="Scrivi qualcosa su di te…">
+                <p className={`text-sm mt-2 max-w-xl ${user.bio ? "text-tv-cream/85" : "text-tv-cream/50 italic"}`}>
+                  {user.bio || "Aggiungi una breve bio"}
+                </p>
+              </CampoBanda>
             </div>
-            <button onClick={() => { logout(); navigate("/"); }}
-              className="flex items-center gap-2 px-4 py-2 rounded-full border border-tv-cream/20 text-tv-cream/60 hover:text-tv-cream hover:border-tv-cream/50 text-sm font-semibold transition-all shrink-0">
-              <LogOut size={14} /> Esci
-            </button>
+            <div className="flex sm:flex-col gap-2 shrink-0">
+              <button onClick={() => setCambioPassword(o => !o)} aria-expanded={cambioPassword}
+                className="flex items-center gap-2 px-4 py-2 rounded-full border border-tv-cream/20 text-tv-cream/75 hover:text-tv-cream hover:border-tv-cream/50 text-sm font-semibold transition-all">
+                <Lock size={14} /> Cambia password
+              </button>
+              <button onClick={() => { logout(); navigate("/"); }}
+                className="flex items-center gap-2 px-4 py-2 rounded-full border border-tv-cream/20 text-tv-cream/75 hover:text-tv-cream hover:border-tv-cream/50 text-sm font-semibold transition-all">
+                <LogOut size={14} /> Esci
+              </button>
+            </div>
           </div>
         </div>
+
+        {cambioPassword && (
+          <div className="bg-white rounded-[2rem] border border-tv-green-deep/8 p-6 mb-6 max-w-md">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-display font-black text-lg text-tv-green-deep">Cambia password</h2>
+              <button onClick={() => setCambioPassword(false)} aria-label="Chiudi" className="p-1.5 rounded-lg text-tv-green-deep/60 hover:bg-tv-mint/30">
+                <X size={16} />
+              </button>
+            </div>
+            <ChangePasswordForm token={token} sempreAperto onChiudi={() => setCambioPassword(false)} />
+          </div>
+        )}
 
         {/* Tab nav: da cellulare icona sopra ed etichetta breve sotto, sempre leggibili */}
         <nav aria-label="Sezioni dell'area soci"
@@ -765,7 +784,7 @@ export const AreaSoci = () => {
         </nav>
 
         {tab === "gestione" && (
-          <Gestione token={token} user={user} eventi={eventiGestiti} onRicarica={caricaEventiGestiti} />
+          <Gestione token={token} user={user} eventi={prossimiGestiti} onRicarica={caricaEventiGestiti} />
         )}
 
         {/* ── Tab: eventi ── */}
@@ -781,75 +800,102 @@ export const AreaSoci = () => {
             </div>
             {!eventsData ? (
               <div className="flex items-center justify-center py-10 text-tv-green-deep/75"><Loader2 size={24} className="animate-spin" /></div>
-            ) : eventsData.is_fondatore ? (
-              eventsData.events.length === 0 ? (
-                <p className="text-sm text-tv-green-deep/75 text-center py-8">Nessun evento trovato.</p>
-              ) : (
-                <div className="flex flex-col divide-y divide-tv-green-deep/8">
-                  {eventsData.events.map(ev => (
-                    <Link key={ev.id} to={`/eventi/${ev.slug || ev.id}`}
-                      className="flex items-center gap-3 py-3 hover:bg-tv-mint/20 -mx-2 px-2 rounded-xl transition-colors">
-                      <span className="text-xl shrink-0">{ev.emoji}</span>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm text-tv-green-deep truncate">{ev.title}</p>
-                        <p className="text-xs text-tv-green-deep/75">{fmtDate(ev.date)} · {ev.location}</p>
-                      </div>
-                      <ChevronRight size={14} className="text-tv-green-deep/25 shrink-0" />
-                    </Link>
-                  ))}
-                </div>
-              )
-            ) : eventsData.signups.length === 0 ? (
-              <div className="text-center py-10 text-tv-green-deep/75">
-                <Calendar size={32} className="mx-auto mb-2 opacity-30" />
-                <p className="text-sm">Non hai ancora partecipato a nessun evento.</p>
-                <Link to="/#eventi" className="mt-3 inline-block text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep transition-colors">Scopri gli eventi →</Link>
-              </div>
-            ) : (
-              <div className="flex flex-col divide-y divide-tv-green-deep/8">
-                {eventsData.signups.map(ev => {
-                  const isPastEvent = ev.event_date && new Date(ev.event_date) < new Date(new Date().toDateString());
-                  return (
-                    <div key={ev.id} className="flex items-center gap-3 py-3.5 -mx-2 px-2">
-                      <Link to={`/eventi/${ev.event_slug || ev.event_id}`}
-                        className="flex-1 min-w-0 flex items-center gap-3 hover:bg-tv-mint/20 rounded-xl transition-colors -mx-1 px-1 py-1">
-                        <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-sm text-tv-green-deep truncate">{ev.event_title}</p>
-                          <p className="text-xs text-tv-green-deep/75 mt-0.5">
-                            {ev.event_date && <span className="mr-2">📅 {fmtDate(ev.event_date)}</span>}
-                            <span>Iscrizione: {fmtDate(ev.created_at)}</span>
-                          </p>
-                        </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${ev.is_waitlist ? "bg-tv-orange/15 text-tv-orange" : ev.confirmed ? "bg-tv-green/15 text-tv-green-deep" : "bg-tv-orange/15 text-tv-orange"}`}>
-                          {ev.is_waitlist ? "Lista attesa" : ev.confirmed ? "Confermato" : "In attesa"}
-                        </span>
-                      </Link>
-                      {!isPastEvent && (
-                        <button
-                          onClick={async () => {
-                            if (!window.confirm("Vuoi davvero disdire questa prenotazione?")) return;
-                            try {
-                              await fetch(`${API}/api/auth/me/signups/${ev.id}`, {
-                                method: "DELETE",
-                                headers: { Authorization: `Bearer ${localStorage.getItem("socio_token")}` },
-                              });
-                              toast.success("Prenotazione disdetta.");
-                              window.location.reload();
-                            } catch {
-                              toast.error("Errore nella disdetta. Riprova.");
-                            }
-                          }}
-                          className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full border border-tv-bordeaux/25 text-tv-bordeaux/60 hover:bg-tv-bordeaux/8 hover:text-tv-bordeaux hover:border-tv-bordeaux/50 transition-all"
-                          title="Disdici prenotazione"
-                        >
-                          Disdici
-                        </button>
-                      )}
+            ) : (() => {
+              const oggi = new Date(new Date().toDateString());
+              const futuro = (d) => !d || new Date(d) >= oggi;
+              const fondatore = eventsData.is_fondatore;
+              const lista = fondatore ? eventsData.events : eventsData.signups;
+              const dataDi = (ev) => fondatore ? ev.date : ev.event_date;
+              const prossimi = lista.filter(ev => futuro(dataDi(ev))).sort((x, y) => String(dataDi(x)).localeCompare(String(dataDi(y))));
+              const passati = lista.filter(ev => !futuro(dataDi(ev))).sort((x, y) => String(dataDi(y)).localeCompare(String(dataDi(x))));
+
+              const rigaFondatore = (ev, passato) => (
+                <Link key={ev.id} to={`/eventi/${ev.slug || ev.id}`}
+                  className={`flex items-center gap-3 py-3 hover:bg-tv-mint/20 -mx-2 px-2 rounded-xl transition-colors ${passato ? "opacity-75" : ""}`}>
+                  <span className="text-xl shrink-0">{ev.emoji}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-sm text-tv-green-deep truncate">{ev.title}</p>
+                    <p className="text-xs text-tv-green-deep/75">{fmtDate(ev.date)} · {ev.location}</p>
+                  </div>
+                  <ChevronRight size={14} className="text-tv-green-deep/25 shrink-0" />
+                </Link>
+              );
+
+              const rigaPrenotazione = (ev, passato) => (
+                <div key={ev.id} className={`flex items-center gap-3 py-3.5 -mx-2 px-2 ${passato ? "opacity-75" : ""}`}>
+                  <Link to={`/eventi/${ev.event_slug || ev.event_id}`}
+                    className="flex-1 min-w-0 flex items-center gap-3 hover:bg-tv-mint/20 rounded-xl transition-colors -mx-1 px-1 py-1">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm text-tv-green-deep truncate">{ev.event_title}</p>
+                      <p className="text-xs text-tv-green-deep/75 mt-0.5">
+                        {ev.event_date && <span className="mr-2">📅 {fmtDate(ev.event_date)}</span>}
+                        {!passato && <span>Iscrizione: {fmtDate(ev.created_at)}</span>}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                    {passato ? (
+                      ev.confirmed && !ev.is_waitlist && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 bg-tv-green/15 text-tv-green-deep">Partecipato</span>
+                      )
+                    ) : (
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${ev.is_waitlist ? "bg-tv-orange/15 text-tv-orange" : ev.confirmed ? "bg-tv-green/15 text-tv-green-deep" : "bg-tv-orange/15 text-tv-orange"}`}>
+                        {ev.is_waitlist ? "Lista attesa" : ev.confirmed ? "Confermato" : "In attesa"}
+                      </span>
+                    )}
+                  </Link>
+                  {!passato && (
+                    <button
+                      onClick={async () => {
+                        if (!window.confirm("Vuoi davvero disdire questa prenotazione?")) return;
+                        try {
+                          await fetch(`${API}/api/auth/me/signups/${ev.id}`, {
+                            method: "DELETE",
+                            headers: { Authorization: `Bearer ${localStorage.getItem("socio_token")}` },
+                          });
+                          toast.success("Prenotazione disdetta.");
+                          window.location.reload();
+                        } catch {
+                          toast.error("Errore nella disdetta. Riprova.");
+                        }
+                      }}
+                      className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full border border-tv-bordeaux/25 text-tv-bordeaux/60 hover:bg-tv-bordeaux/8 hover:text-tv-bordeaux hover:border-tv-bordeaux/50 transition-all"
+                      title="Disdici prenotazione"
+                    >
+                      Disdici
+                    </button>
+                  )}
+                </div>
+              );
+              const riga = fondatore ? rigaFondatore : rigaPrenotazione;
+
+              return (
+                <div className="space-y-6">
+                  <section>
+                    <h3 className="text-xs font-black uppercase tracking-widest text-tv-green-deep/60 mb-1">
+                      Prossimi eventi <span className="text-tv-green-deep/40">· {prossimi.length}</span>
+                    </h3>
+                    {prossimi.length === 0 ? (
+                      <div className="text-center py-8 text-tv-green-deep/75">
+                        <Calendar size={28} className="mx-auto mb-2 opacity-30" />
+                        <p className="text-sm">{fondatore ? "Nessun evento in programma." : "Non sei prenotato a nessun prossimo evento."}</p>
+                        <Link to="/#eventi" className="mt-3 inline-block text-sm font-bold text-tv-green-deep/75 hover:text-tv-green-deep transition-colors">Scopri gli eventi →</Link>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col divide-y divide-tv-green-deep/8">{prossimi.map(ev => riga(ev, false))}</div>
+                    )}
+                  </section>
+                  <section className="border-t border-tv-green-deep/10 pt-5">
+                    <h3 className="text-xs font-black uppercase tracking-widest text-tv-green-deep/60 mb-1">
+                      Eventi passati <span className="text-tv-green-deep/40">· {passati.length}</span>
+                    </h3>
+                    {passati.length === 0 ? (
+                      <p className="text-sm text-tv-green-deep/60 py-4">{fondatore ? "Nessun evento passato." : "Ancora nessun evento passato."}</p>
+                    ) : (
+                      <div className="flex flex-col divide-y divide-tv-green-deep/8">{passati.map(ev => riga(ev, true))}</div>
+                    )}
+                  </section>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -1294,51 +1340,6 @@ export const AreaSoci = () => {
         )}
 
         {/* ── Tab: profilo ── */}
-        {tab === "profilo" && (
-          <div className="grid md:grid-cols-2 gap-6">
-
-            <div className="bg-white rounded-[2rem] border border-tv-green-deep/8 p-6 flex flex-col gap-5">
-              <h2 className="font-display font-black text-lg text-tv-green-deep">Profilo</h2>
-              <EditableField label="Nome visualizzato" value={user.name} onSave={saveField("name")} />
-              <EditableField label="Bio" value={user.bio} onSave={saveField("bio")} multiline />
-              <ChangePasswordForm token={token} />
-            </div>
-
-            {memberInfo && (
-              <div className="bg-white rounded-[2rem] border border-tv-green-deep/8 p-6 flex flex-col gap-4">
-                <h2 className="font-display font-black text-lg text-tv-green-deep">Info socio</h2>
-                <div className="space-y-3 text-sm">
-                  {memberInfo.tessera_number && (
-                    <div className="flex justify-between items-center">
-                      <span className="text-tv-green-deep/75">N° tessera</span>
-                      <span className="font-bold text-tv-green-deep">#{memberInfo.tessera_number}</span>
-                    </div>
-                  )}
-                  {isFondatore && (
-                    <div className="flex justify-between items-center">
-                      <span className="text-tv-green-deep/75">Ruolo</span>
-                      <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full flex items-center gap-1">
-                        <Award size={9} /> Socio fondatore
-                      </span>
-                    </div>
-                  )}
-                  {memberInfo.joined_at && (
-                    <div className="flex justify-between items-center">
-                      <span className="text-tv-green-deep/75">Socio dal</span>
-                      <span className="font-semibold text-tv-green-deep">{fmtDate(memberInfo.joined_at)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center">
-                    <span className="text-tv-green-deep/75">Email account</span>
-                    <span className="text-tv-green-deep/75 text-xs">{user.email}</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-          </div>
-        )}
-
       </main>
       <Footer />
     </div>
