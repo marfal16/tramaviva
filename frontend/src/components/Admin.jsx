@@ -119,9 +119,9 @@ const NAV_GROUPS = [
     group: true, groupKey: "events", label: "Eventi", icon: CalendarPlus,
     items: [
       { key: "events",        label: "Descrizione eventi", icon: CalendarPlus },
-      { key: "event-signups", label: "Richieste eventi", icon: Calendar },
-      { key: "calendario",    label: "Calendario",       icon: Grid3x3 },
-      { key: "idee",          label: "Idee",             icon: Lightbulb },
+      { key: "event-signups", label: "Lista partecipanti", icon: Calendar },
+      { key: "calendario",    label: "Pianificazione",   icon: Grid3x3 },
+      { key: "idee",          label: "Proposte",         icon: Lightbulb },
     ],
   },
   {
@@ -3695,7 +3695,7 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
     const sheets = [
       ["Soci tesserati", data.members],
       ["Richieste iscrizione", data.registrations],
-      ["Richieste eventi", data["event-signups"]],
+      ["Lista partecipanti", data["event-signups"]],
       ["Messaggi contatti", data.contacts],
       ["Eventi", data.events],
     ];
