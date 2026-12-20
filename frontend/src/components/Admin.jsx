@@ -5,11 +5,12 @@ import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { Logo } from "./Logo";
-import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices, Printer, History, CheckCircle2, CreditCard } from "lucide-react";
+import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices, Mountain, Printer, History, CheckCircle2, CreditCard } from "lucide-react";
 import CoverSearchWidget from "./CoverSearchWidget";
 import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
 import ProjectsManager from "./AdminProjects";
+import { PROJECT_ICONS, PROJECT_COLORS } from "./Progetti";
 import Biblioteca, { Cineteca } from "./AdminBiblioteca";
 import BoardGamesManager from "./AdminBoardGames";
 import CineEveningsManager from "./AdminCine";
@@ -189,6 +190,7 @@ const NAV_GROUPS = [
       { key: "books",      label: "Club del Libro",    icon: BookOpen },
       { key: "cineforum",  label: "Cineforum",         icon: Film },
       { key: "boardgames", label: "La Trama è Tratta", icon: Dices },
+      { key: "tramonti",   label: "TRAMonti",          icon: Mountain },
     ],
   },
   // I progetti sono iniziative per gli scopi dell'associazione; i club sono le persone che li portano avanti
@@ -222,6 +224,7 @@ const SECTION_PERMS = {
   books: ["club.libro"],
   cineforum: ["club.cinema"],
   boardgames: ["club.giochi"],
+  tramonti: ["eventi.gestisci"],
   donations: ["pagamenti.gestisci"],
   projects: ["contenuti.gestisci"],
   privacy: ["privacy.gestisci"],
@@ -3126,6 +3129,13 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
   const ora = new Date().getHours();
   const saluto = ora < 13 ? "Buongiorno" : ora < 18 ? "Buon pomeriggio" : "Buonasera";
   const nome = nomeAccount ? nomeAccount.split(" ")[0] : null;
+  // Nel riquadro «Progetti» compaiono gli ambiti: un clic apre i progetti di quell'ambito
+  const [ambiti, setAmbiti] = useState([]);
+  const vedeProgetti = canSee("projects");
+  useEffect(() => {
+    if (!vedeProgetti) return;
+    axios.get(`${API}/ambiti`).then(r => setAmbiti(Array.isArray(r.data) ? r.data : [])).catch(() => {});
+  }, [vedeProgetti]);
   const sezioni = navGroups
     .filter(g => !(g.single && g.key === "home"))
     .map(g => (g.single ? { groupKey: g.key, label: g.label, icon: g.icon, items: [g] } : g));
@@ -3182,7 +3192,16 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
                   <g.icon size={12} /> {g.label}
                 </div>
                 <div className="flex flex-col">
-                  {g.items.map(it => (
+                  {g.groupKey === "projects" && ambiti.length > 0 ? ambiti.map(a => {
+                    const Icon = (PROJECT_ICONS[a.icon] || PROJECT_ICONS.sparkles).Icon;
+                    const c = PROJECT_COLORS[a.color] || PROJECT_COLORS.green;
+                    return (
+                      <button key={a.slug} onClick={() => onNavigate("projects", a.slug)}
+                        className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm font-bold text-tv-green-deep/80 hover:bg-tv-mint/30 hover:text-tv-green-deep text-left">
+                        <span className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${c.bg} ${c.text}`}><Icon size={11} /></span> {a.name}
+                      </button>
+                    );
+                  }) : g.items.map(it => (
                     <button key={it.key} onClick={() => onNavigate(it.key)}
                       className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm font-bold text-tv-green-deep/80 hover:bg-tv-mint/30 hover:text-tv-green-deep text-left">
                       <it.icon size={14} className="text-tv-green-deep/50" /> {it.label}
@@ -3547,6 +3566,9 @@ const CalendarManager = ({ token, onReload }) => {
 
 const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId = null, ruoliNomi = [] }) => {
   const [tab, setTab] = useState("home");
+  // Ambito scelto dal pannello iniziale: la scheda Progetti si apre già filtrata
+  const [projectsAmbito, setProjectsAmbito] = useState(null);
+  useEffect(() => { if (tab !== "projects") setProjectsAmbito(null); }, [tab]);
   const apiStaff = useApi(token);
   const permSet = useMemo(() => new Set(permessi), [permessi]);
   const can = useCallback((...ps) => ps.some((p) => permSet.has(p)), [permSet]);
@@ -4225,7 +4247,7 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
       <main>
         <div className="p-4 md:p-8">
           {tab === "home" ? (
-            <DashboardHome data={data} onNavigate={setTab} activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} canSee={canSee}
+            <DashboardHome data={data} onNavigate={(k, ambito) => { setTab(k); setProjectsAmbito(ambito || null); }} activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} canSee={canSee}
               nomeAccount={nomeAccount} ruoliNomi={ruoliNomi} token={token} navGroups={navGroups} />
           ) : loading ? (
             <div className="text-tv-green-deep/60 flex items-center gap-2 font-bold" data-testid="admin-loading">
@@ -4288,7 +4310,17 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
           ) : tab === "boardgames" ? (
             <BoardGamesManager token={token} />
           ) : tab === "projects" ? (
-            <ProjectsManager token={token} clubCategories={CLUB_CATEGORIES} />
+            <ProjectsManager token={token} clubCategories={CLUB_CATEGORIES} ambitoIniziale={projectsAmbito} />
+          ) : tab === "tramonti" ? (
+            <EventsManager
+              categoria="TRAMonti"
+              events={data.events}
+              onCreate={() => setEventEditor({ nuovo: true, category: "TRAMonti" })}
+              onEdit={(ev) => setEventEditor(ev)}
+              onDelete={(id) => remove("events", id)}
+              token={token}
+              onReload={loadAll}
+            />
           ) : tab === "privacy" ? (
             <PrivacyManager token={token} />
           ) : tab === "staff" && can("ruoli.gestisci") ? (
@@ -4494,7 +4526,8 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
       {eventEditor && (
         <EventEditor
           token={token}
-          initial={eventEditor === "new" ? null : eventEditor}
+          initial={eventEditor === "new" || eventEditor.nuovo ? null : eventEditor}
+          categoriaIniziale={eventEditor.nuovo ? eventEditor.category : ""}
           signups={data.signups || []}
           onClose={() => setEventEditor(null)}
           onSaved={() => { setEventEditor(null); loadAll(); }}
@@ -6020,8 +6053,10 @@ const IdeasManager = forwardRef(({ token }, ref) => {
 
 // ─── Events manager con storico ───────────────────────────────────────────────
 
-const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload, vista = "lista" }) => {
+const EventsManager = ({ events: tuttiGliEventi, onCreate, onEdit, onDelete, token, onReload, vista = "lista", categoria = null }) => {
   const view = vista;
+  // Con «categoria» la lista mostra solo gli eventi di quel club (es. le uscite di TRAMonti)
+  const events = categoria ? tuttiGliEventi.filter((ev) => ev.category === categoria) : tuttiGliEventi;
   const ideasRef = useRef(null);
 
   const fmtDay = (d) => {
@@ -6112,8 +6147,13 @@ const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload, vi
             data-testid="admin-event-new"
             className="btn-tv inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-tv-green-deep text-tv-cream text-sm font-bold"
           >
-            <Plus size={16} /> Crea evento
+            <Plus size={16} /> {categoria ? `Nuovo evento ${categoria}` : "Crea evento"}
           </button>
+        )}
+        {categoria && view === "lista" && (
+          <p className="text-sm text-tv-green-deep/70">
+            Gli eventi del club {categoria}: compaiono nella sua pagina del sito e nel calendario.
+          </p>
         )}
         {view === "idee" && (
           <button
@@ -6164,7 +6204,7 @@ const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload, vi
   );
 };
 
-const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
+const EventEditor = ({ token, initial, categoriaIniziale = "", signups = [], onClose, onSaved }) => {
   const isNew = !initial;
   const confirmedForEvent = !initial ? 0 : (signups || [])
     .filter(s => s.event_id === initial.id && s.confirmed)
@@ -6181,7 +6221,7 @@ const EventEditor = ({ token, initial, signups = [], onClose, onSaved }) => {
           max_participants: initial.max_participants ?? ((initial.spots ?? 0) + confirmedForEvent),
         }
       : {
-          title: "", category: "", date: "", time: "19:00",
+          title: "", category: categoriaIniziale, date: "", time: "19:00",
           location: "", maps_url: "", description: "", emoji: "✨", spots: 20, max_participants: 20, featured: false, gold: false, contributo: 0,
           contributo_note: "", non_rimborsabile: false, solo_soci: false,
           contributo_volontario: false, consumazione_struttura: false, opzioni_label: "", opzioni_custom: "",

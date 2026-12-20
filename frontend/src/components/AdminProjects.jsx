@@ -571,7 +571,8 @@ const AmbitiManager = ({ token, ambiti, projects, reload }) => {
 };
 
 /** Scheda admin "Progetti": elenco, ordine, modifica di schede, introduzioni e argomenti. */
-export const ProjectsManager = ({ token, clubCategories = [] }) => {
+export const ProjectsManager = ({ token, clubCategories = [], ambitoIniziale = null }) => {
+  const [filtro, setFiltro] = useState(ambitoIniziale);
   const [projects, setProjects] = useState(null);
   const [ambiti, setAmbiti] = useState([]);
   const [editing, setEditing] = useState(null); // null = elenco, "new" = nuovo, altrimenti il progetto
@@ -626,6 +627,8 @@ export const ProjectsManager = ({ token, clubCategories = [] }) => {
 
   return (
     <div className="space-y-6" data-testid="admin-projects">
+      <AmbitiManager token={token} ambiti={ambiti} projects={projects} reload={load} />
+
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-tv-orange/20 text-tv-orange flex items-center justify-center"><FolderKanban size={22} /></div>
@@ -640,27 +643,41 @@ export const ProjectsManager = ({ token, clubCategories = [] }) => {
         </button>
       </div>
 
-      <AmbitiManager token={token} ambiti={ambiti} projects={projects} reload={load} />
+
+      {ambiti.length > 0 && projects.length > 0 && (
+        <div className="flex flex-wrap gap-2" data-testid="admin-projects-filtro">
+          {[{ slug: null, name: "Tutti" }, ...ambiti].map((a) => (
+            <button key={a.slug || "tutti"} type="button" onClick={() => setFiltro(a.slug)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border ${filtro === a.slug
+                ? "bg-tv-green-deep text-tv-cream border-tv-green-deep"
+                : "bg-white text-tv-green-deep/80 border-tv-green-deep/15 hover:border-tv-green-deep/40"}`}>
+              {a.name}
+              {a.slug && <span className="ml-1 opacity-60">{projects.filter((p) => (p.ambiti || []).includes(a.slug)).length}</span>}
+            </button>
+          ))}
+        </div>
+      )}
 
       {projects.length === 0 && <div className={`${card} text-tv-green-deep/70`}>Nessun progetto. Premi «Nuovo progetto» per crearne uno.</div>}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {projects.map((p, i) => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        {projects.filter((p) => !filtro || (p.ambiti || []).includes(filtro)).map((p) => {
+          const i = projects.indexOf(p);
           const c = PROJECT_COLORS[p.color] || PROJECT_COLORS.green;
           const Icon = (PROJECT_ICONS[p.icon] || PROJECT_ICONS.sparkles).Icon;
           return (
             <div key={p.id} className="bg-white rounded-2xl border border-tv-green-deep/10 overflow-hidden flex flex-col" data-testid={`admin-project-${p.slug}`}>
-              <div className={`${c.bg} ${c.text} p-4 flex items-center gap-3`}>
+              <div className={`${c.bg} ${c.text} p-3 flex items-center gap-3`}>
                 {p.cover_url
-                  ? <img src={p.cover_url} alt="" className="w-14 h-14 rounded-xl object-cover" />
-                  : <span className={`w-14 h-14 rounded-xl ${c.chip} flex items-center justify-center`}><Icon size={26} /></span>}
+                  ? <img src={p.cover_url} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                  : <span className={`w-11 h-11 rounded-xl ${c.chip} flex items-center justify-center shrink-0`}><Icon size={22} /></span>}
                 <div className="min-w-0">
                   <div className="font-display font-black text-lg leading-tight truncate">{p.title}</div>
                   <div className="text-xs font-bold uppercase tracking-wider truncate">{p.tag}</div>
                 </div>
               </div>
-              <div className="p-4 flex items-center justify-between gap-3 flex-wrap">
-                <div className="text-xs text-tv-green-deep/70 space-x-3">
+              <div className="p-3 flex flex-col gap-2 flex-1 justify-between">
+                <div className="text-xs text-tv-green-deep/70 flex flex-wrap gap-x-3 gap-y-0.5">
                   <span className={`font-bold ${p.published ? "text-tv-green-deep" : "text-tv-bordeaux"}`}>{p.published ? "Visibile" : "Bozza (non visibile)"}</span>
                   <span>{(p.topics || []).length} argomenti</span>
                   <span className={(p.ambiti || []).length ? "" : "font-bold text-tv-bordeaux"}>
@@ -669,11 +686,13 @@ export const ProjectsManager = ({ token, clubCategories = [] }) => {
                       : "Nessun ambito"}
                   </span>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 w-full">
+                  {!filtro && <>
                   <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Sposta «${p.title}» prima`} className="p-2 rounded-full hover:bg-tv-green-deep/10 disabled:opacity-30"><ArrowUp size={14} /></button>
                   <button type="button" onClick={() => move(i, 1)} disabled={i === projects.length - 1} aria-label={`Sposta «${p.title}» dopo`} className="p-2 rounded-full hover:bg-tv-green-deep/10 disabled:opacity-30"><ArrowDown size={14} /></button>
+                  </>}
                   <button type="button" onClick={() => setEditing(p)}
-                    className="ml-1 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-tv-green-deep text-tv-cream text-sm font-bold hover:bg-tv-green-deep/85">
+                    className="ml-auto inline-flex items-center gap-2 px-4 py-2 rounded-full bg-tv-green-deep text-tv-cream text-sm font-bold hover:bg-tv-green-deep/85">
                     <Pencil size={13} /> Modifica
                   </button>
                 </div>
