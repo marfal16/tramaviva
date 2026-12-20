@@ -164,10 +164,9 @@ Ora che hai l'URL del frontend (es. `https://tramaviva.vercel.app`), torna sul p
 4. Compila il form Iscrizione e verifica che arrivi nell'admin.
 
 ### 4.4 Primo Amministratore e ruoli dello staff
-Il primo Amministratore è l'account personale di **Martino** (con la sua email, quella del Registro soci).
-1. **Prima di pubblicare**: nel progetto backend su Vercel imposta la variabile `AMMINISTRATORE_INIZIALE`
-   con l'email personale di Martino (Settings → Environment Variables). Se manca, il codice usa
-   `direttivo@tramavivaaps.com`.
+Il primo Amministratore è l'account personale di **Martino** (`martinss258@gmail.com`, scritto in `backend/permessi.py`).
+1. Non serve impostare nulla su Vercel. Per usare un'altra email basta la variabile `AMMINISTRATORE_INIZIALE`
+   nel progetto backend (vale dal deploy successivo).
 2. Dopo la pubblicazione, Martino va su `/password-dimenticata`, inserisce la sua email e apre il link
    che arriva nella casella (se non ha ancora un account, prima si registra su `/registrati`).
 3. Sceglie la nuova password: da quel momento il suo account è **Amministratore**.

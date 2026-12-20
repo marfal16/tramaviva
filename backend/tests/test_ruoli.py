@@ -369,14 +369,14 @@ def _token_vecchio(user_id, secondi=120):
 
 
 def test_recupero_password_fa_scadere_gli_accessi_precedenti(client, db, emails, account):
-    _, user_id = account("direttivo@tramavivaaps.com")
+    _, user_id = account(permessi.AMMINISTRATORE_INIZIALE)
     vecchio = _token_vecchio(user_id)
     assert client.get("/api/auth/me", headers=vecchio).status_code == 200
-    assert _recupero_password(client, db, "direttivo@tramavivaaps.com").status_code == 200
+    assert _recupero_password(client, db, permessi.AMMINISTRATORE_INIZIALE).status_code == 200
     # chi aveva l'accesso di prima non entra più, né nell'area soci né nell'admin (ora che è Amministratore)
     assert client.get("/api/auth/me", headers=vecchio).status_code == 401
     assert client.get("/api/admin/ruoli", headers=vecchio).status_code == 401
-    nuovo = _login(client, "direttivo@tramavivaaps.com", "nuovapass1")
+    nuovo = _login(client, permessi.AMMINISTRATORE_INIZIALE, "nuovapass1")
     assert client.get("/api/admin/ruoli", headers=nuovo).status_code == 200
     me = client.get("/api/auth/me", headers=nuovo).json()
     assert "password_changed_at" not in me and "password_hash" not in me
@@ -406,10 +406,10 @@ def test_accessi_senza_data_valgono_finche_la_password_non_cambia(client, db, ac
 
 
 def test_direttivo_diventa_amministratore_solo_col_recupero_password(client, db, emails, account):
-    h, user_id = account("direttivo@tramavivaaps.com")
+    h, user_id = account(permessi.AMMINISTRATORE_INIZIALE)
     assert client.get("/api/admin/ruoli", headers=h).status_code == 403  # registrarsi non basta
-    assert _recupero_password(client, db, "direttivo@tramavivaaps.com").status_code == 200
-    h = _login(client, "direttivo@tramavivaaps.com", "nuovapass1")
+    assert _recupero_password(client, db, permessi.AMMINISTRATORE_INIZIALE).status_code == 200
+    h = _login(client, permessi.AMMINISTRATORE_INIZIALE, "nuovapass1")
     r = client.get("/api/admin/ruoli", headers=h)
     assert r.status_code == 200 and r.json()["io"]["ruoli"] == ["amministratore"]
     # può dare ruoli agli altri

@@ -130,7 +130,7 @@ def permessi_di(ruoli) -> set:
 # Il primo Amministratore: l'account con questa email diventa Amministratore quando completa il recupero
 # della password, perché così dimostra di avere accesso alla casella (la registrazione non verifica l'email).
 # Si può cambiare con la variabile d'ambiente AMMINISTRATORE_INIZIALE (vuota = nessuno).
-AMMINISTRATORE_INIZIALE = os.environ.get("AMMINISTRATORE_INIZIALE", "direttivo@tramavivaaps.com").strip().lower()
+AMMINISTRATORE_INIZIALE = os.environ.get("AMMINISTRATORE_INIZIALE", "martinss258@gmail.com").strip().lower()
 
 
 def ruoli_validi(ruoli) -> list:
