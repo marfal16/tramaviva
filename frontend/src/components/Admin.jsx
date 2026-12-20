@@ -3040,16 +3040,8 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
   );
 };
 
-const HOME_EVENTS_SHOWN = 5;
-
 const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo, canSee = () => true,
   nomeAccount = null, ruoliNomi = [], token, navGroups = [] }) => {
-  const upcomingEvents = data.events.filter(e => !isPast(e.date)).length;
-  const upcomingEventIds = new Set(data.events.filter(e => !isPast(e.date)).map(e => e.id));
-  const regEmails = new Set((data.registrations || []).map(r => (r.email || "").toLowerCase()));
-  const membersOnlyCount = (data.members || []).filter(m => !regEmails.has((m.email || "").toLowerCase())).length;
-  const approvedRegsCount = (data.registrations || []).filter(r => r.is_member || r.status === "approved").length;
-  const numberedMembers = approvedRegsCount + membersOnlyCount;
   const unreadContacts = data.contacts.length;
   const pendingRegBadge = (data.registrations || []).filter(r => !r.is_member && r.status !== "archived").length;
   const futureEventIds = new Set((data.events || []).filter(e => !isPast(e.date)).map(e => e.id));
@@ -3141,62 +3133,6 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
             ))}
           </div>
         </section>
-      )}
-
-      {/* Panels — 2 columns (servono le prenotazioni: solo per chi può vederle) */}
-      {canSee("event-signups") && (
-      <div>
-        {/* Prossimi eventi */}
-        <div className="bg-white rounded-2xl border border-tv-green-deep/10 overflow-hidden">
-          <div className="p-4 border-b border-tv-green-deep/10 flex items-center justify-between">
-            <h3 className="font-display font-black text-base text-tv-green-deep">
-              Prossimi eventi
-              {upcomingEvents > HOME_EVENTS_SHOWN && (
-                <span className="font-sans text-xs font-semibold text-tv-green-deep/50 ml-2">{HOME_EVENTS_SHOWN} di {upcomingEvents}</span>
-              )}
-            </h3>
-            {canSee("events") && (
-              <button onClick={() => onNavigate("events")} className="text-xs font-bold text-tv-green-deep/50 hover:text-tv-green-deep">Gestisci →</button>
-            )}
-          </div>
-          <div className="divide-y divide-tv-green-deep/5">
-            {data.events.filter(e => !isPast(e.date)).slice(0, HOME_EVENTS_SHOWN).map(ev => {
-              const evSignups = data["event-signups"].filter(s => s.event_id === ev.id && !s.is_waitlist);
-              const confirmedPpl = evSignups.filter(s => s.confirmed).reduce((n, s) => n + (s.num_persone || 1), 0);
-              const toConfirm = evSignups.filter(s => !s.confirmed).length;
-              const maxPpl = ev.max_participants ?? ((ev.spots ?? 0) + confirmedPpl);
-              const fillPct = maxPpl > 0 ? Math.max(0, Math.min(100, (confirmedPpl / maxPpl) * 100)) : 100;
-              return (
-                <div key={ev.id} className="p-3">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="min-w-0">
-                      <div className="font-bold text-sm text-tv-green-deep leading-tight truncate">{ev.title}</div>
-                      <div className="text-xs text-tv-green-deep/50">{new Date(ev.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" })} · {ev.time}</div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="text-xs font-bold text-tv-green-deep/70">
-                        {confirmedPpl}/{maxPpl} <span className="font-semibold text-tv-green-deep/50">confermati</span>
-                      </div>
-                      {toConfirm > 0 && (
-                        <button onClick={() => onNavigate("event-signups")} className="text-xs font-bold text-tv-orange hover:underline">
-                          {toConfirm} da confermare →
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="h-1 bg-tv-green-deep/10 rounded-full overflow-hidden">
-                    <div style={{ width: `${fillPct}%` }} className={`h-full rounded-full ${fillPct >= 90 ? "bg-tv-bordeaux" : fillPct >= 60 ? "bg-tv-orange" : "bg-tv-green"}`} />
-                  </div>
-                </div>
-              );
-            })}
-            {data.events.filter(e => !isPast(e.date)).length === 0 && (
-              <div className="p-6 text-center text-tv-green-deep/40 text-sm">Nessun evento in programma</div>
-            )}
-          </div>
-        </div>
-
-      </div>
       )}
 
       {/* Visite e partecipazione, affiancate */}
