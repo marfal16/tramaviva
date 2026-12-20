@@ -4,7 +4,7 @@ import re
 from fastapi import APIRouter, HTTPException, Depends, Response
 from datetime import datetime, timezone
 from email_service import EmailService
-from auth import AvatarUpload, PasswordChange, SocioUpdate, _hash_password, _verify_password, require_socio
+from auth import AvatarUpload, PasswordChange, SocioUpdate, _create_access_token, _hash_password, _verify_password, password_cambiata_ora, require_socio
 from permessi import permessi_di, ruoli_validi
 from core import _upload_to_cloudinary, db, logger
 
@@ -34,8 +34,10 @@ async def socio_change_password(payload: PasswordChange, user=Depends(require_so
     full_user = await db.users.find_one({"id": user["id"]})
     if not _verify_password(payload.current_password, full_user.get("password_hash", "")):
         raise HTTPException(status_code=400, detail="Password attuale non corretta.")
-    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": _hash_password(payload.new_password)}})
-    return {"ok": True}
+    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": _hash_password(payload.new_password),
+                                                             **password_cambiata_ora()}})
+    # Gli altri accessi scadono; a chi ha cambiato la password diamo subito un accesso nuovo.
+    return {"ok": True, "token": _create_access_token(user["id"])}
 
 @router.post("/auth/me/avatar")
 async def socio_upload_avatar(payload: AvatarUpload, user=Depends(require_socio)):

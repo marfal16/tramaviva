@@ -106,8 +106,24 @@ def _verify_password(plain: str, stored: str) -> bool:
         return False
 
 def _create_access_token(user_id: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRE_DAYS)
-    return pyjwt.encode({"sub": user_id, "exp": expire}, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    adesso = datetime.now(timezone.utc)
+    return pyjwt.encode({"sub": user_id, "iat": int(adesso.timestamp()),
+                         "exp": adesso + timedelta(days=JWT_EXPIRE_DAYS)},
+                        JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def password_cambiata_ora() -> dict:
+    """Campo da salvare sull'utente quando cambia la password: gli accessi emessi prima smettono di valere."""
+    return {"password_changed_at": int(datetime.now(timezone.utc).timestamp())}
+
+
+def _token_superato(payload: dict, user: dict) -> bool:
+    """True se il token è stato emesso prima dell'ultimo cambio password dell'utente.
+
+    I token senza "iat" (emessi prima di questa regola) valgono finché la password non cambia.
+    """
+    cambiata = user.get("password_changed_at")
+    return bool(cambiata) and int(payload.get("iat") or 0) < int(cambiata)
 
 async def require_socio(authorization: Optional[str] = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
@@ -125,6 +141,9 @@ async def require_socio(authorization: Optional[str] = Header(default=None)):
     user = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0, "avatar_data": 0})
     if not user:
         raise HTTPException(status_code=401, detail="Utente non trovato")
+    if _token_superato(payload, user):
+        raise HTTPException(status_code=401, detail="Sessione scaduta, effettua di nuovo il login")
+    user.pop("password_changed_at", None)
     return user
 
 # ========== STAFF: RUOLI E PERMESSI ==========
@@ -134,7 +153,7 @@ async def require_socio(authorization: Optional[str] = Header(default=None)):
 # Ogni rotta admin chiede un permesso con `richiede(...)`; le azioni che modificano qualcosa finiscono
 # nel registro delle azioni (registra_azione, chiamata da un middleware in server.py).
 
-_STAFF_USER_FIELDS = {"_id": 0, "id": 1, "name": 1, "email": 1, "roles": 1}
+_STAFF_USER_FIELDS = {"_id": 0, "id": 1, "name": 1, "email": 1, "roles": 1, "password_changed_at": 1}
 
 
 async def _attore_staff(request: Request, authorization: Optional[str]) -> dict:
@@ -148,15 +167,18 @@ async def _attore_staff(request: Request, authorization: Optional[str]) -> dict:
                   "ruoli": ["amministratore"], "permessi": set(PERMESSI)}
     else:
         try:
-            user_id = pyjwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("sub")
+            payload = pyjwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            user_id = payload.get("sub")
         except pyjwt.ExpiredSignatureError:
             raise HTTPException(status_code=401, detail="Sessione scaduta, effettua di nuovo il login")
         except pyjwt.PyJWTError:
-            user_id = None
+            payload, user_id = {}, None
         user = await db.users.find_one({"id": user_id}, _STAFF_USER_FIELDS) if user_id else None
         if not user:
             await _record_auth_failure("admin", request)
             raise HTTPException(status_code=401, detail="Token non valido")
+        if _token_superato(payload, user):
+            raise HTTPException(status_code=401, detail="Sessione scaduta, effettua di nuovo il login")
         ruoli = ruoli_validi(user.get("roles"))
         attore = {"tipo": "account", "id": user["id"], "nome": user.get("name") or user.get("email"),
                   "ruoli": ruoli, "permessi": permessi_di(ruoli)}

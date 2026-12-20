@@ -137,6 +137,7 @@ const EditableField = ({ label, value, onSave, multiline = false }) => {
 // ─── Change password ──────────────────────────────────────────────────────────
 
 const ChangePasswordForm = ({ token }) => {
+  const { user, login } = useAuth();
   const [form, setForm] = useState({ current: "", next: "", confirm: "" });
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -155,6 +156,8 @@ const ChangePasswordForm = ({ token }) => {
       });
       const data = await r.json();
       if (!r.ok) { toast.error(data.detail || "Errore"); return; }
+      // Il cambio password fa scadere gli accessi precedenti: usiamo subito quello nuovo.
+      if (data.token) login(data.token, user);
       toast.success("Password aggiornata!");
       setForm({ current: "", next: "", confirm: "" });
       setOpen(false);

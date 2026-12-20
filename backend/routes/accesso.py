@@ -4,7 +4,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, Depends, Request
 from datetime import datetime, timezone, timedelta
 from email_service import EmailService
-from auth import PasswordReset, PasswordResetRequest, SocioCreate, SocioLogin, _admin_token_ok, _check_auth_lockout, _create_access_token, _hash_password, _record_auth_failure, _verify_password
+from auth import PasswordReset, PasswordResetRequest, SocioCreate, SocioLogin, _admin_token_ok, _check_auth_lockout, _create_access_token, _hash_password, _record_auth_failure, _verify_password, password_cambiata_ora
 from core import FRONTEND_URL, _stamp_privacy, db, logger, verify_recaptcha
 from permessi import AMMINISTRATORE_INIZIALE
 
@@ -88,7 +88,8 @@ async def socio_reset_password(payload: PasswordReset):
     if datetime.now(timezone.utc) > expires:
         raise HTTPException(status_code=400, detail="Link scaduto. Richiedine uno nuovo.")
     aggiornamento = {"$set": {"password_hash": _hash_password(payload.new_password),
-                              "email_verificata_at": datetime.now(timezone.utc).isoformat()}}
+                              "email_verificata_at": datetime.now(timezone.utc).isoformat(),
+                              **password_cambiata_ora()}}
     if AMMINISTRATORE_INIZIALE and (record.get("email") or "").lower() == AMMINISTRATORE_INIZIALE:
         aggiornamento["$addToSet"] = {"roles": "amministratore"}
         logger.warning(f"{AMMINISTRATORE_INIZIALE} ha completato il recupero password: ora è Amministratore")

@@ -351,10 +351,65 @@ def _recupero_password(client, db, email):
     return client.post("/api/auth/reset-password", json={"token": token, "new_password": "nuovapass1"})
 
 
+def _login(client, email, password):
+    r = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def _token_vecchio(user_id, secondi=120):
+    """Un accesso emesso qualche minuto fa (prima del cambio password che il test farà)."""
+    import jwt as pyjwt
+    from datetime import datetime, timedelta, timezone
+    import auth
+    emesso = datetime.now(timezone.utc) - timedelta(seconds=secondi)
+    tok = pyjwt.encode({"sub": user_id, "iat": int(emesso.timestamp()), "exp": emesso + timedelta(days=1)},
+                       auth.JWT_SECRET, algorithm=auth.JWT_ALGORITHM)
+    return {"Authorization": f"Bearer {tok}"}
+
+
+def test_recupero_password_fa_scadere_gli_accessi_precedenti(client, db, emails, account):
+    _, user_id = account("direttivo@tramavivaaps.com")
+    vecchio = _token_vecchio(user_id)
+    assert client.get("/api/auth/me", headers=vecchio).status_code == 200
+    assert _recupero_password(client, db, "direttivo@tramavivaaps.com").status_code == 200
+    # chi aveva l'accesso di prima non entra più, né nell'area soci né nell'admin (ora che è Amministratore)
+    assert client.get("/api/auth/me", headers=vecchio).status_code == 401
+    assert client.get("/api/admin/ruoli", headers=vecchio).status_code == 401
+    nuovo = _login(client, "direttivo@tramavivaaps.com", "nuovapass1")
+    assert client.get("/api/admin/ruoli", headers=nuovo).status_code == 200
+    me = client.get("/api/auth/me", headers=nuovo).json()
+    assert "password_changed_at" not in me and "password_hash" not in me
+
+
+def test_cambio_password_da_un_accesso_nuovo_e_fa_scadere_gli_altri(client, db, account):
+    h, user_id = account("socio@example.com")
+    vecchio = _token_vecchio(user_id)
+    r = client.post("/api/auth/me/change-password", headers=h,
+                    json={"current_password": "password123", "new_password": "nuovapass1"})
+    assert r.status_code == 200 and r.json()["token"]
+    assert client.get("/api/auth/me", headers=vecchio).status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
+
+
+def test_accessi_senza_data_valgono_finche_la_password_non_cambia(client, db, account):
+    """I token emessi prima di questa regola non hanno 'iat': restano validi finché la password non cambia."""
+    import jwt as pyjwt
+    from datetime import datetime, timedelta, timezone
+    import auth
+    _, user_id = account("socio@example.com")
+    senza_iat = {"Authorization": "Bearer " + pyjwt.encode(
+        {"sub": user_id, "exp": datetime.now(timezone.utc) + timedelta(days=1)}, auth.JWT_SECRET, algorithm=auth.JWT_ALGORITHM)}
+    assert client.get("/api/auth/me", headers=senza_iat).status_code == 200
+    assert _recupero_password(client, db, "socio@example.com").status_code == 200
+    assert client.get("/api/auth/me", headers=senza_iat).status_code == 401
+
+
 def test_direttivo_diventa_amministratore_solo_col_recupero_password(client, db, emails, account):
     h, user_id = account("direttivo@tramavivaaps.com")
     assert client.get("/api/admin/ruoli", headers=h).status_code == 403  # registrarsi non basta
     assert _recupero_password(client, db, "direttivo@tramavivaaps.com").status_code == 200
+    h = _login(client, "direttivo@tramavivaaps.com", "nuovapass1")
     r = client.get("/api/admin/ruoli", headers=h)
     assert r.status_code == 200 and r.json()["io"]["ruoli"] == ["amministratore"]
     # può dare ruoli agli altri
@@ -365,4 +420,5 @@ def test_direttivo_diventa_amministratore_solo_col_recupero_password(client, db,
 def test_recupero_password_non_da_ruoli_agli_altri(client, db, emails, account):
     h, _ = account("socio@example.com")
     assert _recupero_password(client, db, "socio@example.com").status_code == 200
+    h = _login(client, "socio@example.com", "nuovapass1")
     assert client.get("/api/admin/ruoli", headers=h).status_code == 403
