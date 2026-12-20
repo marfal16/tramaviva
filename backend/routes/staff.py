@@ -27,7 +27,7 @@ async def elenco_ruoli(attore: dict = Depends(richiede_staff)):
             for k, r in RUOLI.items()
         ],
         "permessi": PERMESSI,
-        "io": {"tipo": attore["tipo"], "nome": attore["nome"], "ruoli": attore["ruoli"],
+        "io": {"tipo": attore["tipo"], "id": attore["id"], "nome": attore["nome"], "ruoli": attore["ruoli"],
                "permessi": sorted(attore["permessi"])},
     }
 

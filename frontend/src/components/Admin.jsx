@@ -16,6 +16,7 @@ import EventGalleryEditor from "./AdminEventGallery";
 import EventImageFraming from "./EventImageFraming";
 import PrintSignupsModal from "./AdminPrintSignups";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
+import { StaffRuoli, useApi } from "./Gestione";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -126,6 +127,7 @@ const NAV_GROUPS = [
       { key: "libro-soci", label: "Registro Soci", icon: IdCard },
       { key: "contacts",   label: "Messaggi",       icon: MessageSquare },
       { key: "missions",   label: "Missioni",        icon: Trophy },
+      { key: "staff",      label: "Staff e ruoli",   icon: UserCheck },
     ],
   },
   {
@@ -153,6 +155,7 @@ const SECTION_PERMS = {
   donations: ["pagamenti.gestisci"],
   projects: ["contenuti.gestisci"],
   privacy: ["privacy.gestisci"],
+  staff: ["ruoli.gestisci"],
 };
 const sectionAllowed = (permSet, key) => !SECTION_PERMS[key] || SECTION_PERMS[key].some((p) => permSet.has(p));
 
@@ -3480,8 +3483,9 @@ const CalendarManager = ({ token, onReload }) => {
   );
 };
 
-const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null }) => {
+const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId = null }) => {
   const [tab, setTab] = useState("home");
+  const apiStaff = useApi(token);
   const permSet = useMemo(() => new Set(permessi), [permessi]);
   const can = useCallback((...ps) => ps.some((p) => permSet.has(p)), [permSet]);
   const canSee = useCallback((key) => sectionAllowed(permSet, key), [permSet]);
@@ -4221,6 +4225,8 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null }) => {
             <ProjectsManager token={token} eventCategories={CATEGORIES} />
           ) : tab === "privacy" ? (
             <PrivacyManager token={token} />
+          ) : tab === "staff" && can("ruoli.gestisci") ? (
+            <div className="max-w-3xl"><StaffRuoli api={apiStaff} mioId={mioId} /></div>
           ) : tab === "libro-soci" ? (
             <RegistrationsManager
               list={buildSociList(data.registrations || [], data.members || [])}
@@ -7385,6 +7391,7 @@ const AdminPage = () => {
       onLogout={handleLogout}
       permessi={io.permessi || []}
       nomeAccount={io.tipo === "account" ? io.nome : null}
+      mioId={io.id || null}
     />
   );
 };

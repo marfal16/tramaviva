@@ -25,7 +25,7 @@ const fmtGiorno = (d) => {
   } catch { return d; }
 };
 
-const useApi = (token) => useCallback(async (path, { method = "GET", body } = {}) => {
+export const useApi = (token) => useCallback(async (path, { method = "GET", body } = {}) => {
   const r = await fetch(`${API}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -283,7 +283,7 @@ const EventoGestito = ({ eventId, api, onIndietro }) => {
 
 // ─── Staff e ruoli (Amministratore) ─────────────────────────────────────────
 
-const StaffRuoli = ({ api, mioId }) => {
+export const StaffRuoli = ({ api, mioId }) => {
   const [ruoli, setRuoli] = useState([]);
   const [staff, setStaff] = useState([]);
   const [q, setQ] = useState("");
