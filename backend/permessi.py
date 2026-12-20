@@ -7,6 +7,8 @@ modificare RUOLI qui sotto: le rotte chiedono un permesso (es. "eventi.gestisci"
 - La vecchia password condivisa (ADMIN_TOKEN) vale come Amministratore finché non verrà tolta.
 - Chi ha almeno un ruolo è "staff": può vedere le liste comuni (eventi, calendario, statistiche).
 """
+import os
+
 
 # ---- Permessi: azioni elementari ----
 PERMESSI = {
@@ -123,6 +125,12 @@ def permessi_di(ruoli) -> set:
     for r in ruoli or []:
         out |= RUOLI.get(r, {}).get("permessi", set())
     return out
+
+
+# Il primo Amministratore: l'account con questa email diventa Amministratore quando completa il recupero
+# della password, perché così dimostra di avere accesso alla casella (la registrazione non verifica l'email).
+# Si può cambiare con la variabile d'ambiente AMMINISTRATORE_INIZIALE (vuota = nessuno).
+AMMINISTRATORE_INIZIALE = os.environ.get("AMMINISTRATORE_INIZIALE", "direttivo@tramavivaaps.com").strip().lower()
 
 
 def ruoli_validi(ruoli) -> list:

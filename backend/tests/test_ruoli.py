@@ -341,3 +341,28 @@ def test_cerca_partner_solo_per_chi_puo_nominare(client, account, due_serate):
     assert [u["email"] for u in r.json()] == ["amica@example.com"]
     assert client.get(f"/api/admin/events/{aperitivo['id']}/partner/cerca", params={"q": "amica"},
                       headers=h).status_code == 403
+
+
+# ---------------------------------------------------------------- primo Amministratore
+
+def _recupero_password(client, db, email):
+    assert client.post("/api/auth/forgot-password", json={"email": email}).status_code == 200
+    token = run(db.password_reset_tokens.find_one({"email": email}))["token"]
+    return client.post("/api/auth/reset-password", json={"token": token, "new_password": "nuovapass1"})
+
+
+def test_direttivo_diventa_amministratore_solo_col_recupero_password(client, db, emails, account):
+    h, user_id = account("direttivo@tramavivaaps.com")
+    assert client.get("/api/admin/ruoli", headers=h).status_code == 403  # registrarsi non basta
+    assert _recupero_password(client, db, "direttivo@tramavivaaps.com").status_code == 200
+    r = client.get("/api/admin/ruoli", headers=h)
+    assert r.status_code == 200 and r.json()["io"]["ruoli"] == ["amministratore"]
+    # può dare ruoli agli altri
+    _, altro = account("segretaria@example.com")
+    assert client.put(f"/api/admin/utenti/{altro}/ruoli", json={"ruoli": ["segreteria"]}, headers=h).status_code == 200
+
+
+def test_recupero_password_non_da_ruoli_agli_altri(client, db, emails, account):
+    h, _ = account("socio@example.com")
+    assert _recupero_password(client, db, "socio@example.com").status_code == 200
+    assert client.get("/api/admin/ruoli", headers=h).status_code == 403

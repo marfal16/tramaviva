@@ -163,6 +163,16 @@ Ora che hai l'URL del frontend (es. `https://tramaviva.vercel.app`), torna sul p
 3. Vai su `/admin` → login con la password che hai messo in `ADMIN_TOKEN`.
 4. Compila il form Iscrizione e verifica che arrivi nell'admin.
 
+### 4.4 Primo Amministratore e ruoli dello staff
+L'account `direttivo@tramavivaaps.com` diventa **Amministratore** la prima volta che completa il recupero password
+(così dimostra di leggere quella casella: la registrazione da sola non verifica l'email).
+1. Se l'account non esiste ancora, registrati su `/registrati` con `direttivo@tramavivaaps.com`.
+2. Vai su `/password-dimenticata`, inserisci quell'email e apri il link che arriva nella casella.
+3. Scegli la nuova password: da quel momento l'account è Amministratore.
+4. Area soci → scheda **Gestione** → **Staff e ruoli**: assegna i ruoli agli altri soci (devono avere già un account).
+
+Per usare un'altra email imposta la variabile `AMMINISTRATORE_INIZIALE` nel progetto backend (vuota = nessuno).
+
 ---
 
 ## STEP 5 — Dominio personalizzato (opzionale)
