@@ -17,7 +17,7 @@ import EventImageFraming from "./EventImageFraming";
 import PrintSignupsModal from "./AdminPrintSignups";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import { StaffRuoli, useApi } from "./Gestione";
-import RegistroAttivita, { VoceRegistro } from "./AdminRegistro";
+import RegistroAttivita from "./AdminRegistro";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -120,14 +120,15 @@ const NAV_GROUPS = [
     items: [
       { key: "events",        label: "Gestione eventi",  icon: CalendarPlus },
       { key: "event-signups", label: "Richieste eventi", icon: Calendar },
+      { key: "calendario",    label: "Calendario",       icon: Grid3x3 },
+      { key: "idee",          label: "Idee",             icon: Lightbulb },
     ],
   },
   {
     group: true, groupKey: "soci", label: "Soci", icon: Users,
     items: [
       { key: "libro-soci", label: "Registro Soci", icon: IdCard },
-      { key: "contacts",   label: "Messaggi",      icon: MessageSquare },
-      { key: "donations",  label: "Donazioni",     icon: Heart },
+      { key: "missions",   label: "Missioni",      icon: Trophy },
     ],
   },
   {
@@ -136,13 +137,14 @@ const NAV_GROUPS = [
       { key: "books",      label: "Club del Libro",    icon: BookOpen },
       { key: "cineforum",  label: "Cineforum",         icon: Film },
       { key: "boardgames", label: "La Trama è Tratta", icon: Dices },
+      { key: "projects",   label: "Progetti",          icon: FolderKanban },
     ],
   },
   {
-    group: true, groupKey: "contenuti", label: "Contenuti", icon: FolderKanban,
+    group: true, groupKey: "posta", label: "Posta del sito", icon: Mail,
     items: [
-      { key: "projects", label: "Progetti", icon: FolderKanban },
-      { key: "missions", label: "Missioni", icon: Trophy },
+      { key: "contacts",  label: "Messaggi",  icon: MessageSquare },
+      { key: "donations", label: "Donazioni", icon: Heart },
     ],
   },
   {
@@ -158,6 +160,8 @@ const NAV_GROUPS = [
 // il backend controlla comunque ogni richiesta, qui si nasconde solo quello che non si può usare.
 const SECTION_PERMS = {
   events: ["eventi.gestisci"],
+  calendario: ["eventi.gestisci"],
+  idee: ["eventi.gestisci"],
   "event-signups": ["prenotazioni.leggi", "prenotazioni.gestisci", "pagamenti.gestisci"],
   "libro-soci": ["soci.leggi", "soci.gestisci"],
   contacts: ["messaggi.gestisci"],
@@ -3073,7 +3077,6 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
   const saluto = ora < 13 ? "Buongiorno" : ora < 18 ? "Buon pomeriggio" : "Buonasera";
   const nome = nomeAccount ? nomeAccount.split(" ")[0] : null;
   const sezioni = navGroups.filter(g => !g.single);
-  const canAdmin = canSee("registro");
 
   return (
     <div className="space-y-6">
@@ -3142,7 +3145,7 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
 
       {/* Panels — 2 columns (servono le prenotazioni: solo per chi può vederle) */}
       {canSee("event-signups") && (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div>
         {/* Prossimi eventi */}
         <div className="bg-white rounded-2xl border border-tv-green-deep/10 overflow-hidden">
           <div className="p-4 border-b border-tv-green-deep/10 flex items-center justify-between">
@@ -3193,81 +3196,65 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
           </div>
         </div>
 
-        {/* Partecipazione per evento */}
-        <div className="bg-white rounded-2xl border border-tv-green-deep/10 p-4">
-          <h3 className="font-display font-black text-base text-tv-green-deep">Partecipazione per mese</h3>
-          <p className="text-xs text-tv-green-deep/50 mb-4">Persone confermate agli eventi degli ultimi 6 mesi</p>
-          {(() => {
-            // Ultimi 6 mesi, il più recente in alto: persone confermate per mese dell'evento
-            const now = new Date();
-            const months = Array.from({ length: 6 }, (_, i) => {
-              const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-              return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: d.toLocaleDateString("it-IT", { month: "long", year: "numeric" }), current: i === 0, people: 0, events: 0 };
-            });
-            const byKey = Object.fromEntries(months.map(m => [m.key, m]));
-            const monthOfEvent = {};
-            data.events.forEach(e => {
-              const m = byKey[String(e.date || "").slice(0, 7)];
-              if (m) { m.events += 1; monthOfEvent[e.id] = m; }
-            });
-            data["event-signups"].forEach(s => {
-              const m = monthOfEvent[s.event_id];
-              if (m && s.confirmed && !s.is_waitlist) m.people += (s.num_persone || 1);
-            });
-            const max = Math.max(...months.map(m => m.people), 1);
-            return months.every(m => m.events === 0) ? (
-              <div className="text-tv-green-deep/40 text-sm text-center py-6">Nessun dato disponibile</div>
-            ) : (
-              <div className="space-y-3">
-                {months.map(({ key, label, current, people: count, events: evCount }) => (
-                  <div key={key}>
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-tv-green-deep font-semibold truncate flex-1 mr-3 first-letter:uppercase">
-                        {label}
-                        <span className="font-normal text-tv-green-deep/50"> · {evCount} {evCount === 1 ? "evento" : "eventi"}{current ? " · in corso" : ""}</span>
-                      </span>
-                      <span className="font-black text-tv-green-deep shrink-0">{count}</span>
-                    </div>
-                    <div className="h-2 bg-tv-green-deep/10 rounded-full overflow-hidden">
-                      <div style={{ width: `${(count / max) * 100}%` }} className="h-full bg-tv-green rounded-full transition-all duration-700" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
-        </div>
       </div>
       )}
 
-      {canAdmin && <UltimeAttivita token={token} onApri={() => onNavigate("registro")} />}
-
-      <VisitorChart activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} />
+      {/* Visite e partecipazione, affiancate */}
+      <div className={`grid grid-cols-1 gap-5 ${canSee("event-signups") ? "lg:grid-cols-3" : ""}`}>
+        <div className={canSee("event-signups") ? "lg:col-span-2 [&>section]:mb-0 [&>section]:h-full" : "[&>section]:mb-0"}>
+          <VisitorChart activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} />
+        </div>
+        {canSee("event-signups") && <PartecipazioneMese data={data} />}
+      </div>
     </div>
   );
 };
 
-const UltimeAttivita = ({ token, onApri }) => {
-  const [voci, setVoci] = useState(null);
-  useEffect(() => {
-    axios.get(`${API}/admin/registro-azioni?limit=6`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => setVoci(r.data.voci || [])).catch(() => setVoci([]));
-  }, [token]);
-  if (voci === null) return null;
-  return (
-    <section className="bg-white rounded-2xl border border-tv-green-deep/10 overflow-hidden">
-      <div className="p-4 border-b border-tv-green-deep/10 flex items-center justify-between">
-        <h3 className="font-display font-black text-base text-tv-green-deep">Ultime attività dello staff</h3>
-        <button onClick={onApri} className="text-xs font-bold text-tv-green-deep/50 hover:text-tv-green-deep">Registro completo →</button>
-      </div>
-      {voci.length === 0 ? (
-        <div className="p-6 text-center text-sm text-tv-green-deep/40">Nessuna attività registrata</div>
+const PartecipazioneMese = ({ data }) => (
+  <div className="bg-white rounded-2xl border border-tv-green-deep/10 p-4">
+    <h3 className="font-display font-black text-base text-tv-green-deep">Partecipazione per mese</h3>
+    <p className="text-xs text-tv-green-deep/50 mb-4">Persone confermate agli eventi degli ultimi 6 mesi</p>
+    {(() => {
+      // Ultimi 6 mesi, il più recente in alto: persone confermate per mese dell'evento
+      const now = new Date();
+      const months = Array.from({ length: 6 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, label: d.toLocaleDateString("it-IT", { month: "long", year: "numeric" }), current: i === 0, people: 0, events: 0 };
+      });
+      const byKey = Object.fromEntries(months.map(m => [m.key, m]));
+      const monthOfEvent = {};
+      data.events.forEach(e => {
+        const m = byKey[String(e.date || "").slice(0, 7)];
+        if (m) { m.events += 1; monthOfEvent[e.id] = m; }
+      });
+      data["event-signups"].forEach(s => {
+        const m = monthOfEvent[s.event_id];
+        if (m && s.confirmed && !s.is_waitlist) m.people += (s.num_persone || 1);
+      });
+      const max = Math.max(...months.map(m => m.people), 1);
+      return months.every(m => m.events === 0) ? (
+        <div className="text-tv-green-deep/40 text-sm text-center py-6">Nessun dato disponibile</div>
       ) : (
-        <ul className="p-3 space-y-2">{voci.map((v, i) => <VoceRegistro key={`${v.at}-${i}`} v={v} />)}</ul>
-      )}
-    </section>
-  );
-};
+        <div className="space-y-3">
+          {months.map(({ key, label, current, people: count, events: evCount }) => (
+            <div key={key}>
+              <div className="flex items-center justify-between text-xs mb-1">
+                <span className="text-tv-green-deep font-semibold truncate flex-1 mr-3 first-letter:uppercase">
+                  {label}
+                  <span className="font-normal text-tv-green-deep/50"> · {evCount} {evCount === 1 ? "evento" : "eventi"}{current ? " · in corso" : ""}</span>
+                </span>
+                <span className="font-black text-tv-green-deep shrink-0">{count}</span>
+              </div>
+              <div className="h-2 bg-tv-green-deep/10 rounded-full overflow-hidden">
+                <div style={{ width: `${(count / max) * 100}%` }} className="h-full bg-tv-green rounded-full transition-all duration-700" />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    })()}
+  </div>
+);
 
 // ── Calendar ──────────────────────────────────────────────────────────────────
 
@@ -4232,7 +4219,7 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
           <h1 className="font-display font-black text-xl md:text-2xl text-tv-green-deep">
             {NAV.find(n => n.key === tab)?.label ?? ""}
           </h1>
-          {tab === "events" ? (
+          {["events", "calendario", "idee"].includes(tab) ? (
             <ol className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-2 max-w-4xl list-none p-0 m-0" data-testid="admin-events-howto">
               {[
                 { n: 1, t: "Idee", d: "Appunta le proposte: titolo, descrizione, data, luogo e categoria." },
@@ -4268,6 +4255,16 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
             </div>
           ) : tab === "events" ? (
             <EventsManager
+              events={data.events}
+              onCreate={() => setEventEditor("new")}
+              onEdit={(ev) => setEventEditor(ev)}
+              onDelete={(id) => remove("events", id)}
+              token={token}
+              onReload={loadAll}
+            />
+          ) : tab === "calendario" || tab === "idee" ? (
+            <EventsManager
+              vista={tab}
               events={data.events}
               onCreate={() => setEventEditor("new")}
               onEdit={(ev) => setEventEditor(ev)}
@@ -6045,8 +6042,8 @@ const IdeasManager = forwardRef(({ token }, ref) => {
 
 // ─── Events manager con storico ───────────────────────────────────────────────
 
-const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload }) => {
-  const [view, setView] = useState("lista");
+const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload, vista = "lista" }) => {
+  const view = vista;
   const ideasRef = useRef(null);
 
   const fmtDay = (d) => {
@@ -6129,21 +6126,8 @@ const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload }) 
 
   return (
     <div data-testid="admin-events-manager">
-      {/* Toggle view */}
+      {view !== "calendario" && (
       <div className="flex flex-wrap items-center gap-3 mb-6">
-        <div className="flex items-center bg-tv-green-deep/10 rounded-2xl p-1 gap-1">
-          {[{ k: "lista", label: "Lista", icon: CalendarPlus }, { k: "calendario", label: "Calendario", icon: Grid3x3 }, { k: "idee", label: "Idee", icon: Lightbulb }].map(v => (
-            <button
-              key={v.k}
-              onClick={() => setView(v.k)}
-              data-testid={`admin-events-view-${v.k}`}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl text-sm font-bold transition-all
-                ${view === v.k ? "bg-tv-green-deep text-tv-cream shadow-sm" : "text-tv-green-deep/60 hover:text-tv-green-deep"}`}
-            >
-              <v.icon size={14} /> {v.label}
-            </button>
-          ))}
-        </div>
         {view === "lista" && (
           <button
             onClick={onCreate}
@@ -6163,6 +6147,7 @@ const EventsManager = ({ events, onCreate, onEdit, onDelete, token, onReload }) 
           </button>
         )}
       </div>
+      )}
 
       {view === "calendario" ? (
         <CalendarManager token={token} onReload={onReload} />
