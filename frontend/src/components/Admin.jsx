@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { Logo } from "./Logo";
-import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices, Printer, History } from "lucide-react";
+import { LogOut, Trash2, Mail, Users, Calendar, MessageSquare, Lock, ArrowLeft, Plus, Pencil, X, CalendarPlus, IdCard, UserCheck, Sparkles, Download, Loader2, ShieldOff, ChevronDown, ChevronUp, Search, LayoutDashboard, RefreshCw, Menu, PanelLeftClose, BookOpen, Trophy, Check, Heart, Copy, Film, Grid3x3, ChevronLeft, ChevronRight, Lightbulb, ShieldCheck, FolderKanban, Dices, Printer, History, CheckCircle2, CreditCard } from "lucide-react";
 import CoverSearchWidget from "./CoverSearchWidget";
 import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
@@ -17,7 +17,7 @@ import EventImageFraming from "./EventImageFraming";
 import PrintSignupsModal from "./AdminPrintSignups";
 import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import { StaffRuoli, useApi } from "./Gestione";
-import RegistroAttivita from "./AdminRegistro";
+import RegistroAttivita, { VoceRegistro } from "./AdminRegistro";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -118,30 +118,41 @@ const NAV_GROUPS = [
   {
     group: true, groupKey: "events", label: "Eventi", icon: CalendarPlus,
     items: [
-      { key: "events",       label: "Gestione eventi",  icon: CalendarPlus },
+      { key: "events",        label: "Gestione eventi",  icon: CalendarPlus },
       { key: "event-signups", label: "Richieste eventi", icon: Calendar },
     ],
   },
   {
-    group: true, groupKey: "community", label: "Community", icon: Users,
+    group: true, groupKey: "soci", label: "Soci", icon: Users,
     items: [
       { key: "libro-soci", label: "Registro Soci", icon: IdCard },
-      { key: "contacts",   label: "Messaggi",       icon: MessageSquare },
-      { key: "missions",   label: "Missioni",        icon: Trophy },
-      { key: "staff",      label: "Staff e ruoli",   icon: UserCheck },
-      { key: "registro",   label: "Registro attività", icon: History },
+      { key: "contacts",   label: "Messaggi",      icon: MessageSquare },
+      { key: "donations",  label: "Donazioni",     icon: Heart },
     ],
   },
   {
     group: true, groupKey: "clubs", label: "Club", icon: BookOpen,
     items: [
-      { key: "books",     label: "Club del Libro", icon: BookOpen },
-      { key: "cineforum", label: "Cineforum",      icon: Film },
+      { key: "books",      label: "Club del Libro",    icon: BookOpen },
+      { key: "cineforum",  label: "Cineforum",         icon: Film },
       { key: "boardgames", label: "La Trama è Tratta", icon: Dices },
     ],
   },
-  { single: true, key: "donations", label: "Donazioni", icon: Heart },
-  { single: true, key: "projects", label: "Progetti", icon: FolderKanban },
+  {
+    group: true, groupKey: "contenuti", label: "Contenuti", icon: FolderKanban,
+    items: [
+      { key: "projects", label: "Progetti", icon: FolderKanban },
+      { key: "missions", label: "Missioni", icon: Trophy },
+    ],
+  },
+  {
+    group: true, groupKey: "amministrazione", label: "Amministrazione", icon: ShieldCheck,
+    items: [
+      { key: "staff",    label: "Staff e ruoli",     icon: UserCheck },
+      { key: "registro", label: "Registro attività", icon: History },
+      { key: "privacy",  label: "Privacy e dati",    icon: ShieldCheck },
+    ],
+  },
 ];
 // Permessi che servono per vedere ogni sezione (uno qualsiasi basta). Devono corrispondere a backend/permessi.py:
 // il backend controlla comunque ogni richiesta, qui si nasconde solo quello che non si può usare.
@@ -170,11 +181,7 @@ const corrisponde = (q, ...campi) => {
 const sectionAllowed = (permSet, key) => !SECTION_PERMS[key] || SECTION_PERMS[key].some((p) => permSet.has(p));
 
 // flat list for compatibility (badge logic, etc.)
-// "Privacy e dati" non è nel menu: si apre dal pulsante nella dashboard, ma serve qui per il titolo della pagina.
-const NAV = [
-  ...NAV_GROUPS.flatMap(g => g.single ? [{ key: g.key, label: g.label, icon: g.icon }] : (g.items || [])),
-  { key: "privacy", label: "Privacy e dati", icon: ShieldCheck },
-];
+const NAV = NAV_GROUPS.flatMap(g => g.single ? [{ key: g.key, label: g.label, icon: g.icon }] : (g.items || []));
 
 const CATEGORIES = ["Laboratori Artistici", "Eventi Sociali", "Passeggiate", "Screening Salute", "Corsi IT", "Giochi", "Cineforum", "Club del Libro"];
 
@@ -3031,7 +3038,8 @@ const VisitorChart = ({ visitorStats, activeUsers, visitorGeo }) => {
 
 const HOME_EVENTS_SHOWN = 5;
 
-const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo, canSee = () => true }) => {
+const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo, canSee = () => true,
+  nomeAccount = null, ruoliNomi = [], token, navGroups = [] }) => {
   const upcomingEvents = data.events.filter(e => !isPast(e.date)).length;
   const upcomingEventIds = new Set(data.events.filter(e => !isPast(e.date)).map(e => e.id));
   const regEmails = new Set((data.registrations || []).map(r => (r.email || "").toLowerCase()));
@@ -3043,80 +3051,94 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
   const futureEventIds = new Set((data.events || []).filter(e => !isPast(e.date)).map(e => e.id));
   const toConfirmBadge = (data["event-signups"] || []).filter(s => !s.confirmed && futureEventIds.has(s.event_id)).length;
 
-  const sectionGroups = [
-    {
-      groupKey: "eventi", label: "Eventi",
-      sections: [
-        { key: "events",        label: "Gestione eventi",  icon: CalendarPlus,  badge: upcomingEvents,  badgeLabel: "in programma",   iconBg: "bg-tv-bordeaux/10", iconColor: "text-tv-bordeaux" },
-        { key: "event-signups", label: "Richieste eventi", icon: Calendar,      badge: toConfirmBadge, badgeLabel: "da confermare",  iconBg: "bg-tv-sky/30",      iconColor: "text-tv-sky",      alert: toConfirmBadge > 0 },
-      ],
-    },
-    {
-      groupKey: "community", label: "Community",
-      sections: [
-        pendingRegBadge > 0
-          ? { key: "libro-soci", label: "Registro Soci", icon: IdCard, badge: pendingRegBadge, badgeLabel: "in attesa", sub: `${numberedMembers} soci`, iconBg: "bg-tv-green/20", iconColor: "text-tv-green", alert: true }
-          : { key: "libro-soci", label: "Registro Soci", icon: IdCard, badge: numberedMembers, badgeLabel: "soci", iconBg: "bg-tv-green/20", iconColor: "text-tv-green" },
-        { key: "contacts",   label: "Messaggi",       icon: MessageSquare, badge: unreadContacts,   badgeLabel: "ricevuti",  iconBg: "bg-amber-100",      iconColor: "text-amber-600",   alert: unreadContacts > 0 },
-        { key: "missions",   label: "Missioni",        icon: Trophy,                                                         iconBg: "bg-amber-100",      iconColor: "text-amber-600" },
-      ],
-    },
-    {
-      groupKey: "clubs", label: "Club",
-      sections: [
-        { key: "books",     label: "Club del Libro", icon: BookOpen, iconBg: "bg-tv-green/15", iconColor: "text-tv-green-deep" },
-        { key: "cineforum", label: "Cineforum",       icon: Film,     iconBg: "bg-tv-sky/20",   iconColor: "text-tv-green-deep" },
-        { key: "boardgames", label: "La Trama è Tratta", icon: Dices, iconBg: "bg-tv-orange/20", iconColor: "text-tv-orange" },
-      ],
-    },
-    {
-      groupKey: "sito", label: "Sito e dati",
-      sections: [
-        { key: "donations", label: "Donazioni",    icon: Heart,        iconBg: "bg-tv-bordeaux/10", iconColor: "text-tv-bordeaux" },
-        { key: "projects", label: "Progetti",       icon: FolderKanban, iconBg: "bg-tv-orange/20", iconColor: "text-tv-orange" },
-        { key: "privacy",  label: "Privacy e dati", icon: ShieldCheck,  iconBg: "bg-tv-green/20",  iconColor: "text-tv-green" },
-      ],
-    },
-  ];
+  // Pagamenti da verificare: prenotazioni di eventi futuri con un metodo di pagamento e non ancora pagate
+  const paymentsToCheck = (data["event-signups"] || []).filter(s =>
+    s.metodo_pagamento && !s.payment_completed && !s.is_waitlist && futureEventIds.has(s.event_id)).length;
+  const pendingDonations = (data.donations || []).filter(d => d.status === "pending").length;
+
+  const daFare = [
+    { key: "event-signups", n: toConfirmBadge, label: toConfirmBadge === 1 ? "prenotazione da confermare" : "prenotazioni da confermare", icon: Calendar, tone: "orange" },
+    { key: "event-signups", n: paymentsToCheck, label: paymentsToCheck === 1 ? "pagamento da verificare" : "pagamenti da verificare", icon: CreditCard, tone: "orange", soloPagamenti: true },
+    { key: "libro-soci", n: pendingRegBadge, label: pendingRegBadge === 1 ? "iscrizione in attesa" : "iscrizioni in attesa", icon: IdCard, tone: "green" },
+    { key: "contacts", n: unreadContacts, label: unreadContacts === 1 ? "messaggio ricevuto" : "messaggi ricevuti", icon: MessageSquare, tone: "amber" },
+    { key: "donations", n: pendingDonations, label: pendingDonations === 1 ? "donazione in attesa" : "donazioni in attesa", icon: Heart, tone: "bordeaux" },
+  ].filter(x => canSee(x.key) && (!x.soloPagamenti || canSee("donations")) && x.n > 0);
+  const TONI = {
+    orange: "border-tv-orange/40 bg-tv-orange/5 text-tv-orange",
+    green: "border-tv-green/40 bg-tv-green/5 text-tv-green-deep",
+    amber: "border-amber-300 bg-amber-50 text-amber-700",
+    bordeaux: "border-tv-bordeaux/30 bg-tv-bordeaux/5 text-tv-bordeaux",
+  };
+  const ora = new Date().getHours();
+  const saluto = ora < 13 ? "Buongiorno" : ora < 18 ? "Buon pomeriggio" : "Buonasera";
+  const nome = nomeAccount ? nomeAccount.split(" ")[0] : null;
+  const sezioni = navGroups.filter(g => !g.single);
+  const canAdmin = canSee("registro");
 
   return (
-    <div>
-      <VisitorChart activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} />
-
-      {/* Section navigation cards — compact */}
-      <div className="space-y-4 mb-6">
-        {sectionGroups
-          .map(group => ({ ...group, sections: group.sections.filter(sec => canSee(sec.key)) }))
-          .filter(group => group.sections.length > 0)
-          .map(group => (
-          <div key={group.groupKey}>
-            <div className="text-xs font-bold uppercase tracking-widest text-tv-green-deep/50 mb-2">{group.label}</div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
-              {group.sections.map(sec => (
-                <button
-                  key={sec.key}
-                  onClick={() => onNavigate(sec.key)}
-                  className={`bg-white rounded-xl p-2 border text-left transition-all hover:shadow-sm hover:-translate-y-0.5 flex items-center gap-2 ${sec.alert ? "border-tv-orange/40" : "border-tv-green-deep/10"}`}
-                >
-                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 ${sec.iconBg}`}>
-                    <sec.icon size={14} className={sec.iconColor} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-bold text-sm text-tv-green-deep leading-tight">{sec.label}</div>
-                    {sec.badge !== undefined && (
-                      <div className={`mt-0.5 font-display font-black text-base leading-none truncate ${sec.alert ? "text-tv-orange" : "text-tv-green-deep/80"}`}>
-                        {sec.badge}
-                        {sec.badgeLabel && <span className={`font-sans text-xs font-bold ml-1 ${sec.alert ? "text-tv-orange" : "text-tv-green-deep/50"}`}>{sec.badgeLabel}</span>}
-                        {sec.sub && <span className="font-sans text-xs font-semibold text-tv-green-deep/50 ml-1">· {sec.sub}</span>}
-                      </div>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
+    <div className="space-y-6">
+      {/* Chi sei */}
+      <div className="bg-tv-green-deep text-tv-cream rounded-[2rem] p-6 md:p-7 relative overflow-hidden">
+        <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-tv-green/30 blur-3xl pointer-events-none" />
+        <div className="relative">
+          <div className="text-xs font-black uppercase tracking-[.2em] text-tv-cream/40">Pannello di gestione</div>
+          <h2 className="font-display font-black text-2xl md:text-3xl mt-1">{saluto}{nome ? `, ${nome}` : ""}</h2>
+          <div className="flex flex-wrap gap-1.5 mt-3">
+            {(ruoliNomi.length ? ruoliNomi : ["Amministratore"]).map(r => (
+              <span key={r} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-tv-cream/10 text-tv-cream/80">{r}</span>
+            ))}
+            {!nomeAccount && <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-tv-orange/30 text-tv-cream">Accesso con password condivisa</span>}
           </div>
-        ))}
+        </div>
       </div>
+
+      {/* Da fare */}
+      <section>
+        <h3 className="text-xs font-bold uppercase tracking-widest text-tv-green-deep/50 mb-2">Da fare</h3>
+        {daFare.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-tv-green-deep/10 p-4 flex items-center gap-3 text-sm text-tv-green-deep/70">
+            <CheckCircle2 size={18} className="text-tv-green" /> Tutto in ordine: niente in sospeso nelle tue sezioni.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {daFare.map(x => (
+              <button key={x.label} onClick={() => onNavigate(x.key)}
+                className={`rounded-2xl border p-4 text-left flex items-center gap-3 transition-all hover:shadow-sm hover:-translate-y-0.5 ${TONI[x.tone]}`}>
+                <x.icon size={20} className="shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="font-display font-black text-2xl leading-none mr-1.5">{x.n}</span>
+                  <span className="text-sm font-bold text-tv-green-deep">{x.label}</span>
+                </span>
+                <ChevronRight size={16} className="text-tv-green-deep/40 shrink-0" />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Le tue sezioni */}
+      {sezioni.length > 0 && (
+        <section>
+          <h3 className="text-xs font-bold uppercase tracking-widest text-tv-green-deep/50 mb-2">Le tue sezioni</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2">
+            {sezioni.map(g => (
+              <div key={g.groupKey} className="bg-white rounded-2xl border border-tv-green-deep/10 p-3">
+                <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-tv-green-deep/50 mb-1.5">
+                  <g.icon size={12} /> {g.label}
+                </div>
+                <div className="flex flex-col">
+                  {g.items.map(it => (
+                    <button key={it.key} onClick={() => onNavigate(it.key)}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm font-bold text-tv-green-deep/80 hover:bg-tv-mint/30 hover:text-tv-green-deep text-left">
+                      <it.icon size={14} className="text-tv-green-deep/50" /> {it.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Panels — 2 columns (servono le prenotazioni: solo per chi può vederle) */}
       {canSee("event-signups") && (
@@ -3217,7 +3239,33 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
         </div>
       </div>
       )}
+
+      {canAdmin && <UltimeAttivita token={token} onApri={() => onNavigate("registro")} />}
+
+      <VisitorChart activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} />
     </div>
+  );
+};
+
+const UltimeAttivita = ({ token, onApri }) => {
+  const [voci, setVoci] = useState(null);
+  useEffect(() => {
+    axios.get(`${API}/admin/registro-azioni?limit=6`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => setVoci(r.data.voci || [])).catch(() => setVoci([]));
+  }, [token]);
+  if (voci === null) return null;
+  return (
+    <section className="bg-white rounded-2xl border border-tv-green-deep/10 overflow-hidden">
+      <div className="p-4 border-b border-tv-green-deep/10 flex items-center justify-between">
+        <h3 className="font-display font-black text-base text-tv-green-deep">Ultime attività dello staff</h3>
+        <button onClick={onApri} className="text-xs font-bold text-tv-green-deep/50 hover:text-tv-green-deep">Registro completo →</button>
+      </div>
+      {voci.length === 0 ? (
+        <div className="p-6 text-center text-sm text-tv-green-deep/40">Nessuna attività registrata</div>
+      ) : (
+        <ul className="p-3 space-y-2">{voci.map((v, i) => <VoceRegistro key={`${v.at}-${i}`} v={v} />)}</ul>
+      )}
+    </section>
   );
 };
 
@@ -3514,7 +3562,7 @@ const CalendarManager = ({ token, onReload }) => {
   );
 };
 
-const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId = null }) => {
+const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId = null, ruoliNomi = [] }) => {
   const [tab, setTab] = useState("home");
   const apiStaff = useApi(token);
   const permSet = useMemo(() => new Set(permessi), [permessi]);
@@ -4001,13 +4049,13 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
             className="flex items-center gap-3 flex-shrink-0 hover:opacity-80 transition-opacity"
           >
             <Logo variant="inline" size={28} textColor="#e8d5a3" accentColor="#A7B94C" />
-            <span className="hidden sm:block text-[8px] font-bold text-tv-cream/40 uppercase tracking-[0.2em]">Amm.</span>
+            <span className="hidden xl:block text-[8px] font-bold text-tv-cream/40 uppercase tracking-[0.2em]">Amm.</span>
           </button>
 
-          <div className="hidden md:block w-px h-6 bg-tv-cream/15 mx-2 flex-shrink-0" />
+          <div className="hidden lg:block w-px h-6 bg-tv-cream/15 mx-2 flex-shrink-0" />
 
           {/* Desktop nav */}
-          <nav className="hidden md:flex items-center gap-0.5 flex-1">
+          <nav className="hidden lg:flex items-center gap-0.5 flex-1">
             {navGroups.map((entry) => {
               if (entry.single) {
                 if (entry.key === "home") return null;
@@ -4031,7 +4079,7 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
                 <div key={groupKey} className="relative" onClick={e => e.stopPropagation()}>
                   <button
                     onClick={() => setNavDropdown(d => d === groupKey ? null : groupKey)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold transition-all
+                    className={`flex items-center gap-1.5 xl:gap-2 px-2 xl:px-3 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap
                       ${hasActive || isOpen ? "bg-tv-cream/15 text-tv-cream" : "text-tv-cream/60 hover:text-tv-cream hover:bg-tv-cream/10"}`}
                   >
                     <GroupIcon size={15} />
@@ -4092,10 +4140,16 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
               data-testid="admin-export-xlsx"
               className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl text-tv-cream/60 hover:text-tv-cream hover:bg-tv-cream/10 transition-colors text-xs font-bold"
             >
-              <Download size={14} /> Esporta
+              <Download size={14} /> <span className="hidden xl:inline">Esporta</span>
             </button>
+            <div className="hidden xl:flex flex-col items-end leading-tight px-2 max-w-[200px]">
+              <span className="text-xs font-bold text-tv-cream truncate max-w-full">{nomeAccount || "Password condivisa"}</span>
+              <span className="text-[10px] text-tv-cream/50 truncate max-w-full">{ruoliNomi.join(" · ") || "Amministratore"}</span>
+            </div>
             {nomeAccount && (
-              <span className="hidden md:inline text-xs font-bold text-tv-cream/60 px-2">{nomeAccount}</span>
+              <a href="/area-soci" className="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-xl text-tv-cream/60 hover:text-tv-cream hover:bg-tv-cream/10 transition-colors text-xs font-bold" title="Torna alla tua area soci">
+                <Users size={14} /> <span className="hidden xl:inline">Area soci</span>
+              </a>
             )}
             <button
               onClick={onLogout}
@@ -4107,7 +4161,7 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
             </button>
             <button
               onClick={() => setMobileMenuOpen(o => !o)}
-              className="md:hidden p-2 rounded-xl text-tv-cream/60 hover:text-tv-cream hover:bg-tv-cream/10 transition-colors"
+              className="lg:hidden p-2 rounded-xl text-tv-cream/60 hover:text-tv-cream hover:bg-tv-cream/10 transition-colors"
             >
               {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
@@ -4116,8 +4170,13 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
 
         {/* Mobile menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-tv-cream/10 bg-tv-green-deep">
+          <div className="lg:hidden border-t border-tv-cream/10 bg-tv-green-deep max-h-[80vh] overflow-y-auto">
             <div className="px-4 py-3 space-y-1">
+              <div className="px-4 pb-2 mb-1 border-b border-tv-cream/10">
+                <div className="text-sm font-bold text-tv-cream">{nomeAccount || "Password condivisa"}</div>
+                <div className="text-xs text-tv-cream/50">{ruoliNomi.join(" · ") || "Amministratore"}</div>
+                {nomeAccount && <a href="/area-soci" className="inline-block mt-1 text-xs font-bold text-tv-cream/70 underline">Torna all'area soci</a>}
+              </div>
               {navGroups.map(entry => {
                 if (entry.single) {
                   return (
@@ -4201,7 +4260,8 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
       <main>
         <div className="p-4 md:p-8">
           {tab === "home" ? (
-            <DashboardHome data={data} onNavigate={setTab} activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} canSee={canSee} />
+            <DashboardHome data={data} onNavigate={setTab} activeUsers={activeUsers} visitorStats={visitorStats} visitorGeo={visitorGeo} canSee={canSee}
+              nomeAccount={nomeAccount} ruoliNomi={ruoliNomi} token={token} navGroups={navGroups} />
           ) : loading ? (
             <div className="text-tv-green-deep/60 flex items-center gap-2 font-bold" data-testid="admin-loading">
               <Loader2 className="animate-spin" size={18} /> Caricamento in corso...
@@ -7368,7 +7428,10 @@ const AdminPage = () => {
     if (!token) { setIo(null); return; }
     setIo(undefined);
     axios.get(`${API}/admin/ruoli`, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => setIo(r.data.io))
+      .then((r) => {
+        const nomi = Object.fromEntries((r.data.ruoli || []).map((x) => [x.chiave, x.nome]));
+        setIo({ ...r.data.io, ruoliNomi: (r.data.io.ruoli || []).map((k) => nomi[k] || k) });
+      })
       .catch((e) => {
         if (e.response?.status === 403) { setIo({ senzaRuolo: true }); return; }
         if (pwdToken) { localStorage.removeItem(TOKEN_KEY); setPwdToken(null); }
@@ -7421,6 +7484,7 @@ const AdminPage = () => {
       permessi={io.permessi || []}
       nomeAccount={io.tipo === "account" ? io.nome : null}
       mioId={io.id || null}
+      ruoliNomi={io.ruoliNomi || []}
     />
   );
 };
