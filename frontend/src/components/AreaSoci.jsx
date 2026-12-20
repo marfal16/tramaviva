@@ -708,14 +708,14 @@ export const AreaSoci = () => {
 
   const isFondatore = memberInfo?.is_fondatore || !memberInfo?.tessera_number;
 
+  // La scheda "Missioni" è nascosta (il codice resta, per riattivarla basta rimetterla in questa lista).
   const tabs = [
-    { key: "eventi",  label: "I miei eventi", icon: Calendar },
-    { key: "missioni", label: "Missioni",      icon: Trophy },
-    { key: "clubs",   label: "I nostri Club",  icon: BookOpen },
-    { key: "profilo", label: "Profilo",        icon: Edit2 },
+    { key: "eventi",  label: "I miei eventi", short: "Eventi",  icon: Calendar },
+    { key: "clubs",   label: "I nostri Club",  short: "Club",    icon: BookOpen },
+    { key: "profilo", label: "Profilo",        short: "Profilo", icon: Edit2 },
   ];
   if ((user.ruoli || []).length > 0 || eventiGestiti.length > 0) {
-    tabs.push({ key: "gestione", label: "Gestione", icon: ShieldCheck });
+    tabs.push({ key: "gestione", label: "Gestione", short: "Gestione", icon: ShieldCheck });
   }
 
   return (
@@ -750,32 +750,19 @@ export const AreaSoci = () => {
           </div>
         </div>
 
-        {/* Tab nav */}
-        <div className="flex gap-1.5 mb-6">
-          {/* Missioni — tab in evidenza */}
-          <button onClick={() => setTab("missioni")}
-            className={`relative flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-sm font-black transition-all flex-1 sm:flex-none ${
-              tab === "missioni"
-                ? "bg-tv-bordeaux text-white shadow-[0_4px_20px_-4px_rgba(120,20,40,0.4)]"
-                : "bg-white border border-tv-bordeaux/25 text-tv-bordeaux hover:bg-tv-bordeaux/8"
-            }`}>
-            <Trophy size={15} />
-            <span>Missioni</span>
-            {tab !== "missioni" && (
-              <span className="w-2 h-2 rounded-full bg-tv-bordeaux animate-pulse absolute -top-0.5 -right-0.5" />
-            )}
-          </button>
-
-          {/* Altri tab */}
-          <div className="flex gap-1 bg-white rounded-2xl p-1.5 border border-tv-green-deep/8 flex-1">
-            {tabs.filter(t => t.key !== "missioni").map(({ key, label, icon: Icon }) => (
-              <button key={key} onClick={() => setTab(key)}
-                className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all ${tab === key ? "bg-tv-green-deep text-tv-cream shadow-sm" : "text-tv-green-deep/75 hover:text-tv-green-deep hover:bg-tv-mint/30"}`}>
-                <Icon size={14} /> <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Tab nav: da cellulare icona sopra ed etichetta breve sotto, sempre leggibili */}
+        <nav aria-label="Sezioni dell'area soci"
+          className="grid gap-1 bg-white rounded-2xl p-1.5 border border-tv-green-deep/8 mb-6 sticky top-20 z-20 shadow-sm sm:static sm:shadow-none"
+          style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          {tabs.map(({ key, label, short, icon: Icon }) => (
+            <button key={key} onClick={() => setTab(key)} aria-current={tab === key ? "page" : undefined}
+              className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-3 py-2 rounded-xl font-bold transition-all ${tab === key ? "bg-tv-green-deep text-tv-cream shadow-sm" : "text-tv-green-deep/75 hover:text-tv-green-deep hover:bg-tv-mint/30"}`}>
+              <Icon size={18} className="sm:w-[14px] sm:h-[14px]" />
+              <span className="text-[11px] leading-tight sm:hidden">{short}</span>
+              <span className="hidden sm:inline text-sm">{label}</span>
+            </button>
+          ))}
+        </nav>
 
         {tab === "gestione" && (
           <Gestione token={token} user={user} eventi={eventiGestiti} onRicarica={caricaEventiGestiti} />
