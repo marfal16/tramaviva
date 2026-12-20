@@ -71,6 +71,9 @@ AZIONI = {
     ("POST", "/api/admin/books"): ("Club del Libro", "Aggiunge un libro"),
     ("PUT", "/api/admin/books/{book_id}"): ("Club del Libro", "Modifica un libro"),
     ("DELETE", "/api/admin/books/{book_id}"): ("Club del Libro", "Elimina un libro"),
+    ("POST", "/api/admin/biblioteca"): ("Club del Libro", "Aggiunge un libro alla Biblioteca"),
+    ("PUT", "/api/admin/biblioteca/libri/{voce_id}"): ("Club del Libro", "Modifica un libro della Biblioteca"),
+    ("DELETE", "/api/admin/biblioteca/libri/{voce_id}"): ("Club del Libro", "Toglie un libro dalla Biblioteca"),
     ("PUT", "/api/admin/book-club-config/{month}"): ("Club del Libro", "Cambia la configurazione del mese"),
     ("POST", "/api/admin/book-club-config/{month}/rush-finale"): ("Club del Libro", "Attiva il rush finale"),
     ("DELETE", "/api/admin/book-club-config/{month}/rush-finale"): ("Club del Libro", "Disattiva il rush finale"),
@@ -98,7 +101,8 @@ AZIONI = {
     # La Trama è Tratta
     ("POST", "/api/admin/boardgames/import"): ("Giochi", "Importa giochi nel catalogo"),
     ("POST", "/api/admin/boardgames/covers"): ("Giochi", "Copia le copertine dei giochi"),
-    ("PUT", "/api/admin/boardgames/{slug}"): ("Giochi", "Modifica un gioco"),
+    ("POST", "/api/admin/boardgames"): ("Giochi", "Aggiunge un gioco al catalogo"),
+    ("PUT", "/api/admin/boardgames/{slug}"): ("Giochi", "Corregge un gioco del catalogo"),
     ("DELETE", "/api/admin/boardgames/{slug}"): ("Giochi", "Elimina un gioco dal catalogo"),
     ("POST", "/api/admin/boardgames/{slug}/merge"): ("Giochi", "Unisce un gioco aggiunto da un socio a uno del catalogo"),
     ("POST", "/api/admin/boardgames/{slug}/approve"): ("Giochi", "Approva un gioco aggiunto da un socio"),
@@ -155,6 +159,7 @@ _PARAMETRI = {
     "request_id": ("memberships", "id"),
     "idea_id": ("event_ideas", "id"),
     "book_id": ("books", "id"),
+    "voce_id": ("biblioteca", "id"),
     "film_id": ("films", "id"),
     "user_id": ("users", "id"),
 }

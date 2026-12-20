@@ -1,9 +1,10 @@
 """Club del Libro: libri, proposte e voti, recensioni, configurazione mensile, libreria condivisa."""
 import uuid
 from fastapi import APIRouter, HTTPException, Depends
-from typing import Dict, Optional
+from pydantic import BaseModel, Field
+from typing import Dict, List, Optional
 from datetime import datetime, timezone
-from core import _search_text, db, make_slug
+from core import _clean_http_url, _search_text, db, make_slug
 from schemas import Book, BookClubConfigUpdate, BookCreate, BookProposal, BookProposalCreate, BookUpdate, Review, ReviewCreate, VoterCreate
 from auth import richiede
 
@@ -22,16 +23,17 @@ async def get_book(book_id: str):
         raise HTTPException(status_code=404, detail="Libro non trovato")
     return doc
 
-@router.get("/bookshelf/rows")
-async def bookshelf_rows():
-    """La libreria del Club del Libro, come la ludoteca: tutti i libri proposti finora e quelli letti dal club,
-    senza doppioni (stesso titolo), in una fila per ogni genere. I libri della biblioteca condivisa (le copie
-    da prestare) non ci sono: hanno la loro sezione."""
+_CAMPI_SCHEDA = ("author", "cover_url", "genre", "description", "year", "publisher")
+
+async def _scaffale() -> Dict[str, dict]:
+    """Tutti i libri della libreria, senza doppioni (stesso titolo): letti dal club, aggiunti alla Biblioteca dallo
+    staff (anche dai cataloghi online) e proposti dai soci. I libri da prestare (Libro sospeso) hanno la loro sezione."""
     proposals = await db.proposals.find({}, {"_id": 0, "voters": 0, "pre_rush_voters": 0, "nome": 0, "cognome": 0}) \
         .sort("proposed_month", -1).to_list(5000)
     books = await db.books.find({"is_library_book": {"$ne": True}},
                                 {"_id": 0, "id": 1, "title": 1, "author": 1, "cover_url": 1, "genre": 1, "description": 1,
                                  "status": 1, "reading_month": 1}).to_list(2000)
+    voci = await db.biblioteca.find({}, {"_id": 0}).to_list(5000)
     shelf: Dict[str, dict] = {}
 
     def entry(title: str) -> Optional[dict]:
@@ -40,17 +42,27 @@ async def bookshelf_rows():
             return None
         if key not in shelf:
             shelf[key] = {"key": key, "title": title.strip(), "author": "", "cover_url": "", "genre": "", "description": "",
-                          "times_proposed": 0, "votes": 0, "months": [], "book_id": None, "status": None, "winner": False}
+                          "year": "", "publisher": "", "times_proposed": 0, "votes": 0, "months": [], "book_id": None,
+                          "status": None, "winner": False, "biblioteca_id": None, "reading_month": None}
         return shelf[key]
 
     for b in books:  # i libri del club per primi: i loro dati sono quelli curati dall'admin
         e = entry(b.get("title") or "")
         if e is None:
             continue
-        e.update({"book_id": b.get("id"), "status": b.get("status"), "title": (b.get("title") or "").strip()})
+        e.update({"book_id": b.get("id"), "status": b.get("status"), "title": (b.get("title") or "").strip(),
+                  "reading_month": b.get("reading_month")})
         for f in ("author", "cover_url", "genre", "description"):
             if b.get(f) and not e[f]:
                 e[f] = b[f]
+    for v in voci:  # schede della Biblioteca: completano i libri del club e correggono i dati delle proposte
+        e = entry(v.get("title") or "")
+        if e is None:
+            continue
+        e["biblioteca_id"] = v.get("id")
+        for f in _CAMPI_SCHEDA:
+            if v.get(f) and not (e["book_id"] and e[f]):
+                e[f] = v[f]
     for p in proposals:  # dalla più recente: i campi vuoti si completano con la proposta più nuova che li ha
         e = entry(p.get("title") or "")
         if e is None:
@@ -63,6 +75,12 @@ async def bookshelf_rows():
         for f in ("author", "cover_url", "genre", "description"):
             if p.get(f) and not e[f]:
                 e[f] = p[f]
+    return shelf
+
+@router.get("/bookshelf/rows")
+async def bookshelf_rows():
+    """La libreria del Club del Libro, come la ludoteca: tutti i libri, in una fila per ogni genere."""
+    shelf = await _scaffale()
 
     def order(e):  # prima i libri letti insieme, poi i più proposti e votati
         return (0 if e["book_id"] else 1, -e["times_proposed"], -e["votes"], e["title"].lower())
@@ -546,3 +564,60 @@ async def return_community_book(book_id: str, body: dict):
     }})
     updated = await db.books.find_one({"id": book_id}, {"_id": 0})
     return _map_catalog_book_to_community(updated)
+
+
+# ---- Biblioteca (pannello) ----
+class VoceBibliotecaIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    author: str = Field(default="", max_length=200)
+    genre: str = Field(default="", max_length=80)
+    year: str = Field(default="", max_length=10)
+    publisher: str = Field(default="", max_length=120)
+    cover_url: Optional[str] = Field(default=None, max_length=600)
+    description: str = Field(default="", max_length=3000)
+
+def _voce(body: VoceBibliotecaIn) -> dict:
+    return {"title": " ".join(body.title.split()), "author": body.author.strip(), "genre": body.genre.strip(),
+            "year": body.year.strip(), "publisher": body.publisher.strip(),
+            "cover_url": _clean_http_url(body.cover_url) if body.cover_url else "", "description": body.description.strip()}
+
+@router.get("/admin/biblioteca", dependencies=[Depends(richiede("club.libro"))])
+async def admin_biblioteca():
+    """Tutti i libri della Biblioteca, con da dove arrivano (letti, proposti, aggiunti dallo staff)."""
+    shelf = await _scaffale()
+    libri = sorted(shelf.values(), key=lambda e: e["title"].lower())
+    for e in libri:
+        e["description"] = (e["description"] or "")[:600]
+    return {"books": libri, "total": len(libri)}
+
+@router.post("/admin/biblioteca", dependencies=[Depends(richiede("club.libro"))])
+async def admin_biblioteca_aggiungi(body: VoceBibliotecaIn):
+    """Aggiunge un libro alla Biblioteca (da un catalogo online o a mano). Se c'è già una scheda con quel titolo,
+    la aggiorna: così si possono anche completare i dati dei libri letti o proposti."""
+    voce = _voce(body)
+    key = _search_text(voce["title"])
+    if not key:
+        raise HTTPException(status_code=400, detail="Scrivi il titolo del libro.")
+    now = datetime.now(timezone.utc).isoformat()
+    for v in await db.biblioteca.find({}, {"_id": 0, "id": 1, "title": 1}).to_list(5000):
+        if _search_text(v.get("title") or "") == key:
+            await db.biblioteca.update_one({"id": v["id"]}, {"$set": {**voce, "updated_at": now}})
+            return {"id": v["id"], "updated": True}
+    doc = {"id": str(uuid.uuid4()), **voce, "created_at": now, "updated_at": now}
+    await db.biblioteca.insert_one(dict(doc))
+    return {"id": doc["id"], "updated": False}
+
+@router.put("/admin/biblioteca/libri/{voce_id}", dependencies=[Depends(richiede("club.libro"))])
+async def admin_biblioteca_modifica(voce_id: str, body: VoceBibliotecaIn):
+    res = await db.biblioteca.update_one({"id": voce_id}, {"$set": {**_voce(body), "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Libro non trovato nella Biblioteca.")
+    return {"ok": True}
+
+@router.delete("/admin/biblioteca/libri/{voce_id}", dependencies=[Depends(richiede("club.libro"))])
+async def admin_biblioteca_elimina(voce_id: str):
+    """Toglie la scheda della Biblioteca. I libri letti o proposti restano: tornano con i loro dati."""
+    res = await db.biblioteca.delete_one({"id": voce_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Libro non trovato nella Biblioteca.")
+    return {"ok": True}

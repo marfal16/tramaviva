@@ -10,6 +10,7 @@ import CoverSearchWidget from "./CoverSearchWidget";
 import CatalogTitleInput, { fillFromCatalog } from "./CatalogTitleInput";
 import PrivacyManager from "./AdminPrivacy";
 import ProjectsManager from "./AdminProjects";
+import Biblioteca from "./AdminBiblioteca";
 import BoardGamesManager from "./AdminBoardGames";
 import CineEveningsManager from "./AdminCine";
 import EventGalleryEditor from "./AdminEventGallery";
@@ -1296,7 +1297,7 @@ const LoanManager = ({ books, token, onReload }) => {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="font-display font-black text-xl text-tv-green-deep">Biblioteca condivisa</h3>
+        <h3 className="font-display font-black text-xl text-tv-green-deep">Libro sospeso</h3>
         <button onClick={() => setAdding(a => !a)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-tv-bordeaux text-tv-cream font-bold text-sm hover:bg-tv-bordeaux/80 transition-colors">
           <Plus size={15} /> Aggiungi libro
         </button>
@@ -2050,11 +2051,14 @@ const BookManager = ({ books, events, reviews, proposals, token, onReload }) => 
 
       {/* Sub-tab bar */}
       <div className="flex gap-1 mb-6 p-1 bg-tv-green-deep/5 rounded-2xl w-fit flex-wrap">
-        {tabBtn("catalogo", "Catalogo libri", 0)}
-        {tabBtn("prestiti", "Prestiti", lentCount)}
+        {tabBtn("catalogo", "Libri già letti", 0)}
+        {tabBtn("prestiti", "Libro sospeso", lentCount)}
         {tabBtn("proposte", "Proposte", proposalCount)}
+        {tabBtn("biblioteca", "Biblioteca", 0)}
         {tabBtn("configurazione", "⚙ Configurazione", 0)}
       </div>
+
+      {subTab === "biblioteca" && <Biblioteca token={token} />}
 
       {/* ── Catalogo ── */}
       {subTab === "catalogo" && (

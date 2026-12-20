@@ -74,7 +74,8 @@ async def admin_import_boardgames(body: BoardGameImport):
     """Aggiunge o aggiorna i giochi (per slug). Un gioco già importato tiene la copertina su Cloudinary se la
     copertina di TramaRoll non è cambiata; i giochi spariti da TramaRoll restano, perché un socio può averli scelti."""
     from pymongo import UpdateOne
-    existing = {g["slug"]: g for g in await db.boardgames.find({}, {"_id": 0, "slug": 1, "cover_url": 1}).to_list(20000)}
+    existing = {g["slug"]: g for g in await db.boardgames.find(
+        {}, {"_id": 0, "slug": 1, "cover_url": 1, "corretto_a_mano": 1}).to_list(20000)}
     now = datetime.now(timezone.utc).isoformat()
     ops, added = [], 0
     for g in body.games:
@@ -85,6 +86,9 @@ async def admin_import_boardgames(body: BoardGameImport):
         old = existing.get(g.slug)
         if old is None:
             added += 1
+        elif old.get("corretto_a_mano"):  # le correzioni fatte nel pannello non si perdono
+            for campo in _CAMPI_CORREGGIBILI:
+                doc.pop(campo, None)
         unset = {}
         if old is not None and old.get("cover_url") != g.cover_url:
             unset = {"cover_cdn": "", "cover_failed": ""}  # copertina cambiata: si ricopia
@@ -688,6 +692,44 @@ class LocalGameEditIn(BaseModel):
     playtime_min: Optional[int] = Field(default=None, ge=1, le=10000)
     playtime_max: Optional[int] = Field(default=None, ge=1, le=10000)
     categories: List[str] = Field(default_factory=list, max_length=20)
+    year: Optional[int] = Field(default=None, ge=1000, le=2100)
+    age_min: Optional[int] = Field(default=None, ge=0, le=99)
+    designers: List[str] = Field(default_factory=list, max_length=6)
+    # copertina: un indirizzo (anche da Wikimedia Commons) o una foto caricata; se mancano resta quella di prima
+    cover_url: Optional[str] = Field(default=None, max_length=600)
+    cover_credit: Optional[str] = Field(default=None, max_length=300)
+    image_data: Optional[str] = Field(default=None, max_length=8_000_000)
+    wikidata_id: Optional[str] = Field(default=None, pattern=r"^Q\d{1,12}$")
+
+# campi che lo staff può correggere: un nuovo import da TramaRoll non li sovrascrive
+_CAMPI_CORREGGIBILI = ("title", "players_min", "players_max", "playtime_min", "playtime_max", "categories",
+                       "year", "age_min", "designers", "search_text")
+
+async def _copertina_staff(body) -> tuple:
+    """Copertina scelta dallo staff: foto caricata o indirizzo, copiata su Cloudinary quando si può."""
+    if body.image_data:
+        if not body.image_data.startswith("data:image/"):
+            raise HTTPException(status_code=400, detail="La foto non è un'immagine.")
+        cover = await _upload_to_cloudinary(body.image_data, folder="tramaviva/boardgames-soci")
+        if not cover:
+            raise HTTPException(status_code=503, detail="Caricamento della foto non riuscito.")
+        return cover, None
+    url = _clean_http_url(body.cover_url) if body.cover_url else None
+    if url:
+        cover = await _upload_to_cloudinary(url, folder="tramaviva/boardgames-soci") or url
+        return cover, (body.cover_credit or "").strip()[:300] or None
+    return None, None
+
+def _campi_gioco(body, title: str) -> dict:
+    pmin, pmax = body.players_min, body.players_max
+    if pmin and pmax and pmin > pmax:
+        pmin, pmax = pmax, pmin
+    tmin, tmax = body.playtime_min, body.playtime_max
+    if tmin and tmax and tmin > tmax:
+        tmin, tmax = tmax, tmin
+    return {"title": title, "search_text": _search_text(title), "players_min": pmin, "players_max": pmax,
+            "playtime_min": tmin, "playtime_max": tmax, "year": body.year, "age_min": body.age_min,
+            "designers": [d.strip()[:80] for d in body.designers if d.strip()]}
 
 @router.get("/admin/boardgames/pending", dependencies=[Depends(richiede("club.giochi"))])
 async def admin_pending_boardgames():
@@ -751,17 +793,49 @@ async def admin_approve_boardgame(slug: str):
         raise HTTPException(status_code=404, detail="Gioco non trovato tra quelli aggiunti sul sito.")
     return {"ok": True}
 
+@router.post("/admin/boardgames", dependencies=[Depends(richiede("club.giochi"))])
+async def admin_add_boardgame(body: LocalGameEditIn):
+    """Lo staff aggiunge un gioco al catalogo: scelto da un catalogo online (Wikidata) o scritto a mano."""
+    title = re.sub(r"\s+", " ", body.title).strip()
+    if len(_search_text(title)) < 2:
+        raise HTTPException(status_code=400, detail="Scrivi il nome del gioco.")
+    existing = await _same_title_game(_search_text(title))
+    if existing:
+        raise HTTPException(status_code=409, detail=f"«{existing['title']}» è già nel catalogo: correggilo invece di aggiungerlo.")
+    cats = {c["slug"] for c in await _game_categories()}
+    cover, credit = await _copertina_staff(body)
+    base = make_slug(title)[:60].strip("-") or "gioco"
+    slug = f"tv-{base}"
+    while await db.boardgames.find_one({"slug": slug}, {"_id": 0, "slug": 1}):
+        slug = f"tv-{base}-{secrets.token_hex(2)}"
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {**_campi_gioco(body, title), "slug": slug, "alt_titles": [], "source": "local", "status": "approved",
+           "categories": [c for c in body.categories if c in cats], "popularity": 0, "cover_cdn": cover,
+           "cover_credit": credit, "wikidata_id": body.wikidata_id, "added_by": "staff",
+           "created_at": now, "updated_at": now}
+    await db.boardgames.insert_one(dict(doc))
+    return {"game": {k: doc.get(k) for k in _GAME_PUBLIC if k != "_id"}}
+
 @router.put("/admin/boardgames/{slug}", dependencies=[Depends(richiede("club.giochi"))])
-async def admin_edit_local_boardgame(slug: str, body: LocalGameEditIn):
+async def admin_edit_boardgame(slug: str, body: LocalGameEditIn):
+    """Corregge un gioco del catalogo (anche uno arrivato da TramaRoll) con dati incompleti o sbagliati."""
+    game = await db.boardgames.find_one({"slug": slug}, {"_id": 0, "source": 1, "original_title": 1, "alt_titles": 1})
+    if not game:
+        raise HTTPException(status_code=404, detail="Gioco non trovato.")
     title = re.sub(r"\s+", " ", body.title).strip()
     cats = {c["slug"] for c in await _game_categories()}
-    res = await db.boardgames.update_one({"slug": slug, "source": "local"}, {"$set": {
-        "title": title, "search_text": _search_text(title), "players_min": body.players_min, "players_max": body.players_max,
-        "playtime_min": body.playtime_min, "playtime_max": body.playtime_max,
-        "categories": [c for c in body.categories if c in cats], "updated_at": datetime.now(timezone.utc).isoformat(),
-    }})
-    if res.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Si modificano qui solo i giochi aggiunti sul sito.")
+    upd = {**_campi_gioco(body, title), "categories": [c for c in body.categories if c in cats],
+           "updated_at": datetime.now(timezone.utc).isoformat()}
+    # la ricerca trova il gioco anche con il titolo originale e quelli alternativi
+    upd["search_text"] = _search_text(title, game.get("original_title"), *(game.get("alt_titles") or []))
+    if game.get("source") != "local":
+        upd["corretto_a_mano"] = True
+    cover, credit = await _copertina_staff(body)
+    if cover:
+        upd.update({"cover_cdn": cover, "cover_credit": credit, "cover_failed": False})
+    if body.wikidata_id:
+        upd["wikidata_id"] = body.wikidata_id
+    await db.boardgames.update_one({"slug": slug}, {"$set": upd})
     return {"ok": True}
 
 @router.delete("/admin/boardgames/{slug}", dependencies=[Depends(richiede("club.giochi"))])
