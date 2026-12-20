@@ -4219,27 +4219,9 @@ const Dashboard = ({ token, onLogout, permessi = [], nomeAccount = null, mioId =
           <h1 className="font-display font-black text-xl md:text-2xl text-tv-green-deep">
             {NAV.find(n => n.key === tab)?.label ?? ""}
           </h1>
-          {["events", "calendario", "idee"].includes(tab) ? (
-            <ol className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-2 max-w-4xl list-none p-0 m-0" data-testid="admin-events-howto">
-              {[
-                { n: 1, t: "Idee", d: "Appunta le proposte: titolo, descrizione, data, luogo e categoria." },
-                { n: 2, t: "Calendario", d: "Con data e luogo l'idea diventa bozza. Confermala per renderla ufficiale." },
-                { n: 3, t: "Lista", d: "Gli eventi ufficiali: completali con tutti i dettagli." },
-              ].map(step => (
-                <li key={step.n} className="flex items-start gap-2">
-                  <span className="shrink-0 w-5 h-5 mt-0.5 rounded-full bg-tv-green-deep/10 text-tv-green-deep text-[10px] font-black flex items-center justify-center">{step.n}</span>
-                  <span className="text-xs leading-snug text-tv-green-deep/60">
-                    <strong className="block text-tv-green-deep">{step.t}</strong>
-                    {step.d}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="text-xs text-tv-green-deep/50 mt-0.5">
-              {new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-            </p>
-          )}
+          <p className="text-xs text-tv-green-deep/50 mt-0.5">
+            {new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          </p>
         </div>
       )}
 
