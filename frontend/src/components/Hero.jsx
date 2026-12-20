@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ThreadsBg } from "./ThreadsBg";
-import { ArrowDownRight, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowRight, Sparkles } from "lucide-react";
 import { fetchEvents } from "../lib/eventsApi";
 
 const MARQUEE_MAX_EVENTS = 6;
@@ -86,14 +86,13 @@ export const Hero = () => {
               Supportaci
             </Link>
             {/* Porta alla sezione "Scrivici" in fondo alla home */}
-            <a
-              href="#contatti"
-              onClick={scrollTo("#contatti")}
-              data-testid="hero-cta-proposte"
+            <Link
+              to="/progetti"
+              data-testid="hero-cta-progetti"
               className="btn-tv inline-flex items-center gap-2 px-7 py-4 rounded-full bg-tv-bordeaux text-tv-cream font-bold text-base hover:bg-tv-bordeaux/90"
             >
-              Hai una proposta?
-            </a>
+              Tanti progetti <ArrowRight size={18} aria-hidden="true" />
+            </Link>
           </div>
 
         </div>

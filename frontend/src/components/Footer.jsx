@@ -62,7 +62,6 @@ export const Footer = () => (
               ["/cineforum", "Cineforum"],
               ["/la-trama-e-tratta", "La Trama è Tratta"],
               ["/tramonti", "TRAMonti"],
-              ["/bar-dello-sport", "Bar dello Sport"],
               ["/area-soci", "Area soci"],
               ["/supportaci", "Supportaci"],
             ].map(([to, l]) => (

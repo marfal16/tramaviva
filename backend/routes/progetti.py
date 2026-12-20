@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api")
 # Ogni progetto ha una scheda (titolo, colore, icona, foto) e una pagina con introduzione e "argomenti"
 # (titolo + testo + foto + link). Le foto sono su Cloudinary: nel database restano solo gli indirizzi.
 PROJECT_ICONS = ["wine", "mountain", "stethoscope", "laptop", "heart", "palette", "users", "sparkles",
-                 "book", "scissors", "shield", "leaf", "film", "briefcase", "bus", "fish", "sushi", "utensils", "music"]
+                 "book", "scissors", "shield", "leaf", "film", "briefcase", "bus", "fish", "sushi", "utensils", "music", "volleyball"]
 
 PROJECT_COLORS = ["green", "bordeaux", "orange", "sky", "deep", "mint"]
 
@@ -159,6 +159,7 @@ async def _ensure_projects_seed():
 async def list_projects():
     await _ensure_ambiti_seed()
     await _ensure_cultura_v2()
+    await _ensure_bar_dello_sport()
     await ensure_categorie_eventi()
     return await db.projects.find(
         {"published": True}, {"_id": 0, "topics": 0, "intro_text": 0}
@@ -176,6 +177,7 @@ async def get_project(slug: str):
 async def admin_list_projects():
     await _ensure_ambiti_seed()
     await _ensure_cultura_v2()
+    await _ensure_bar_dello_sport()
     await ensure_categorie_eventi()
     return await db.projects.find({}, {"_id": 0}).sort("order", 1).to_list(100)
 
@@ -210,7 +212,7 @@ async def admin_create_project(body: ProjectIn):
     return doc
 
 # Il nome di un progetto è anche la categoria dei suoi eventi: non può essere quello di un altro progetto o di un club
-_NOMI_CLUB = {"club del libro", "cineforum", "la trama è tratta", "tramonti", "bar dello sport"}
+_NOMI_CLUB = {"club del libro", "cineforum", "la trama è tratta", "tramonti"}
 
 
 async def _nome_libero(title: str, project_id: str = ""):
@@ -390,6 +392,17 @@ _CULTURA_V2 = [
 ]
 
 
+# Il Bar dello Sport nasce come club ma è un progetto (Salute e Sicurezza). I suoi eventi hanno già
+# categoria «Bar dello Sport», che è anche il nome del progetto: restano suoi.
+_BAR_DELLO_SPORT = {
+    "slug": "bar-dello-sport", "title": "Bar dello Sport", "tag": "Manca uno per la partita?",
+    "summary": "Calcetto, tennis, pallavolo, beach volley, padel: organizziamo insieme le partite nel nostro gruppo WhatsApp.",
+    "icon": "volleyball", "color": "mint", "ambiti": ["salute-e-sicurezza"],
+    "intro_title": "Ci siamo noi",
+    "intro_text": "Il Bar dello Sport è il gruppo WhatsApp in cui proviamo a organizzare insieme le partite: si propone un giorno, si contano i giocatori e si scende in campo.\n\nCalcetto, tennis, pallavolo, beach volley, padel e tutto ciò che si gioca in squadra. Non serve essere campioni, basta la voglia di muoversi in compagnia: per entrare nel gruppo scrivici e ti aggiungiamo noi.",
+}
+
+
 async def _insert_project(p: dict, order: int, now: str):
     await db.projects.insert_one({
         "intro_title": "", "intro_text": "", "event_categories": [], "page_url": None,
@@ -414,12 +427,30 @@ async def _ensure_cultura_v2():
         now = datetime.now(timezone.utc).isoformat()
         last = await db.projects.find({}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
         order = (last[0].get("order", 0) + 1) if last else 0
-        for p in _CULTURA_V2:
+        for p in [*_CULTURA_V2, _BAR_DELLO_SPORT]:
             if not await db.projects.find_one({"slug": p["slug"]}, {"_id": 0, "id": 1}):
                 await _insert_project(dict(p), order, now)
                 order += 1
     except Exception:
         await db.app_meta.delete_one({"_id": "cultura_v2"})
+        raise
+
+
+async def _ensure_bar_dello_sport():
+    """Una volta sola, sul sito online (dove Cultura v2 è già passata): crea il progetto Bar dello Sport."""
+    if await db.app_meta.find_one({"_id": "bar_dello_sport"}):
+        return
+    try:
+        await db.app_meta.insert_one({"_id": "bar_dello_sport", "at": datetime.now(timezone.utc).isoformat()})
+    except Exception:  # qualcun altro lo sta già facendo
+        return
+    try:
+        if not await db.projects.find_one({"slug": _BAR_DELLO_SPORT["slug"]}, {"_id": 0, "id": 1}):
+            last = await db.projects.find({}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
+            order = (last[0].get("order", 0) + 1) if last else 0
+            await _insert_project(dict(_BAR_DELLO_SPORT), order, datetime.now(timezone.utc).isoformat())
+    except Exception:
+        await db.app_meta.delete_one({"_id": "bar_dello_sport"})
         raise
 
 
@@ -524,6 +555,7 @@ async def _rinomina_categoria(old: str, new: str):
 async def list_ambiti():
     await _ensure_ambiti_seed()
     await _ensure_cultura_v2()
+    await _ensure_bar_dello_sport()
     await ensure_categorie_eventi()
     return await db.ambiti.find({}, {"_id": 0}).sort("order", 1).to_list(50)
 
@@ -537,6 +569,7 @@ async def admin_reorder_ambiti(body: ProjectOrder):
 async def admin_create_ambito(body: AmbitoIn):
     await _ensure_ambiti_seed()
     await _ensure_cultura_v2()
+    await _ensure_bar_dello_sport()
     await ensure_categorie_eventi()
     base = make_slug(body.name)
     slug, n = base, 2

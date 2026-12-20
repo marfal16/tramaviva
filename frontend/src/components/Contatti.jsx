@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
 import { Instagram, Mail, Send, Facebook } from "lucide-react";
@@ -50,6 +51,14 @@ export const Contatti = () => {
   const [privacyError, setPrivacyError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   useRecaptcha();
+
+  // Arrivando da «Proponi un progetto» / «Proponi la tua idea» il messaggio è già avviato
+  // (il testo passa nello stato della navigazione, non nell'indirizzo)
+  const location = useLocation();
+  const proposta = location.state?.messaggio;
+  useEffect(() => {
+    if (proposta) setForm((f) => (f.message ? f : { ...f, message: proposta }));
+  }, [proposta]);
 
   const submit = async (e) => {
     e.preventDefault();

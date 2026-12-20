@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
-  Wine, Mountain, Stethoscope, Laptop, Heart, Palette, Users, Sparkles, BookOpen, Scissors, ShieldPlus, Leaf, Film, Briefcase, Bus, Fish, UtensilsCrossed, Music,
+  Wine, Mountain, Stethoscope, Laptop, Heart, Palette, Users, Sparkles, BookOpen, Scissors, ShieldPlus, Leaf, Film, Briefcase, Bus, Fish, UtensilsCrossed, Music, Lightbulb, Volleyball,
   ArrowLeft, ArrowRight, ExternalLink, Calendar as CalendarIcon, X, ChevronLeft, ChevronRight, Instagram,
 } from "lucide-react";
 import Navbar from "./Navbar";
@@ -36,6 +36,7 @@ export const PROJECT_ICONS = {
   fish: { label: "Pesce", Icon: Fish },
   sushi: { label: "Uramaki", Icon: UramakiIcon },
   music: { label: "Musica", Icon: Music },
+  volleyball: { label: "Pallone", Icon: Volleyball },
   utensils: { label: "Posate", Icon: UtensilsCrossed },
 };
 
@@ -232,27 +233,27 @@ const AmbitoSection = ({ ambito, main, also, clubs, events }) => {
             {paragraphs(ambito.heart_text).map((t, i) => <p key={i} className="whitespace-pre-line"><Linkified text={t} /></p>)}
           </div>
         )}
+        {/* porta al modulo dei messaggi, con il messaggio già avviato */}
+        <Link
+          to="/#contatti"
+          state={{ messaggio: `Ciao! Vorrei proporre un progetto per l'ambito «${ambito.name}»: ` }}
+          data-testid={`ambito-${ambito.slug}-proponi`}
+          className={`mt-7 inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm transition-opacity hover:opacity-90 ${
+            c.text === "text-tv-cream" ? "bg-tv-cream text-tv-green-deep" : "bg-tv-green-deep text-tv-cream"}`}
+        >
+          <Lightbulb size={15} aria-hidden="true" /> Proponi un progetto
+        </Link>
       </div>
 
       <div className="lg:col-span-7">
-        <h3 className="text-xs font-bold uppercase tracking-[0.3em] text-tv-bordeaux mb-4 lg:mt-3">I progetti</h3>
+        {main.length + clubs.length > 0 && (
+          <h3 className="text-xs font-bold uppercase tracking-[0.3em] text-tv-bordeaux mb-4 lg:mt-3">I progetti</h3>
+        )}
         {/* progetti (colorati) e club (bianchi) insieme, schede della stessa misura */}
         {main.length + clubs.length > 0 && (
           <div className="grid sm:grid-cols-2 gap-4" data-testid={`ambito-${ambito.slug}-schede`}>
             {main.map((p) => <ProjectCard key={p.id} p={p} events={events} />)}
             {clubs.map((cl) => <ClubCard key={cl.key} club={cl} events={events} />)}
-          </div>
-        )}
-        {main.length === 0 && (
-          // Ambito senza progetti: non un vuoto, ma un invito
-          <div className={`${clubs.length ? "mt-4 " : ""}rounded-[2rem] border-2 border-dashed border-tv-green-deep/20 p-6 md:p-8 text-tv-green-deep`}>
-            <div className="font-display font-black text-xl">{also.length > 0 ? "Per ora ci arriviamo con altri progetti" : "Qui stiamo ancora tessendo"}</div>
-            <p className="mt-2 text-tv-green-deep/75 leading-relaxed">
-              Un progetto dedicato a questo ambito non c'è ancora. Hai un'idea o vuoi darci una mano?
-            </p>
-            <Link to="/#contatti" className={`mt-4 ${pillDark}`}>
-              Scrivici <ArrowRight size={14} aria-hidden="true" />
-            </Link>
           </div>
         )}
         {also.length > 0 && (
@@ -631,7 +632,22 @@ const NextUp = ({ ev, total }) => {
   );
 };
 
-const Appointments = ({ upcoming, last, title, secondary }) => (secondary && upcoming.length === 0 ? null : (
+// Porta al modulo dei messaggi con il messaggio già avviato
+const ProponiIdea = ({ project }) => (
+  <Link
+    to="/#contatti"
+    state={{ messaggio: `Ciao! Ho un'idea per «${project.title}»: ` }}
+    data-testid="progetto-proponi"
+    className={pillDark}
+  >
+    <Lightbulb size={15} aria-hidden="true" /> Proponi la tua idea
+  </Link>
+);
+
+const Appointments = ({ project, upcoming, last, title, secondary }) => (secondary && upcoming.length === 0 ? (
+  // eventi in secondo piano e nessuna data: resta solo l'invito a proporre
+  <section className="mt-16 md:mt-24 flex flex-wrap gap-3"><ProponiIdea project={project} /></section>
+) : (
   <section id="appuntamenti" className="mt-16 md:mt-24 scroll-mt-32" data-testid="progetto-eventi">
     <h2 className="font-display font-black text-2xl md:text-3xl text-tv-green-deep">{title || "Prossimi appuntamenti"}</h2>
     {upcoming.length > 0 ? (
@@ -644,9 +660,10 @@ const Appointments = ({ upcoming, last, title, secondary }) => (secondary && upc
             {upcoming.length > 6 ? `Tutti gli eventi (${upcoming.length} per questo progetto)` : "Tutti gli eventi"}
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
-          <Link to="/iscrizione" className={pillDark}>
+          <Link to="/iscrizione" className={pillLight}>
             Diventa socio <ArrowRight size={14} aria-hidden="true" />
           </Link>
+          <ProponiIdea project={project} />
         </div>
       </>
     ) : (
@@ -670,7 +687,8 @@ const Appointments = ({ upcoming, last, title, secondary }) => (secondary && upc
           </p>
         </div>
         <div className="flex flex-wrap gap-3 shrink-0">
-          <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={pillDark}>
+          <ProponiIdea project={project} />
+          <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={pillLight}>
             <Instagram size={15} aria-hidden="true" /> Seguici su Instagram
             <span className="sr-only">(si apre in una nuova scheda)</span>
           </a>
@@ -739,7 +757,7 @@ export const ProgettoDettaglio = () => {
   const secondary = !!project.events_secondary;
   // Con date in programma la sezione sale subito dopo l'introduzione; senza, resta in fondo
   const appointments = events && (
-    <Appointments upcoming={upcoming} last={past[0]} title={project.events_title} secondary={secondary} />
+    <Appointments project={project} upcoming={upcoming} last={past[0]} title={project.events_title} secondary={secondary} />
   );
   const eventsFirst = upcoming.length > 0 && !secondary;
 

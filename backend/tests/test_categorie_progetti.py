@@ -71,3 +71,11 @@ def test_informatica_diventa_un_progetto_di_cultura(client, db):
     assert progetti["tramabyte"]["ambiti"] == ["cultura"]
     assert progetti["nota-viva"]["ambiti"] == ["cultura"]
     assert run(db.projects.find_one({"id": "p1"}))["ambiti"] == []
+
+
+def test_bar_dello_sport_diventa_un_progetto_coi_suoi_eventi(client, db, make_event):
+    partita = make_event(category="Bar dello Sport", title="Calcetto")
+    progetti = {p["slug"]: p for p in client.get("/api/projects").json()}
+    assert progetti["bar-dello-sport"]["ambiti"] == ["salute-e-sicurezza"]
+    assert progetti["bar-dello-sport"]["title"] == "Bar dello Sport"
+    assert run(db.events.find_one({"id": partita["id"]}))["category"] == "Bar dello Sport"

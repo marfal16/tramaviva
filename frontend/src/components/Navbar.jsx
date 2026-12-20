@@ -3,7 +3,7 @@ import { useLocation, useNavigate, Link } from "react-router-dom";
 import { Logo } from "./Logo";
 import {
   Menu, X, User, LogOut, ChevronDown, Heart, ArrowRight,
-  Wine, Mountain, Stethoscope, Laptop, Palette, Users, Sparkles, BookOpen, Scissors, ShieldPlus, Leaf, Film, Briefcase, Bus, Fish, UtensilsCrossed, Music,
+  Wine, Mountain, Stethoscope, Laptop, Palette, Users, Sparkles, BookOpen, Scissors, ShieldPlus, Leaf, Film, Briefcase, Bus, Fish, UtensilsCrossed, Music, Volleyball,
 } from "lucide-react";
 import UramakiIcon from "./UramakiIcon";
 import { useAuth } from "../context/AuthContext";
@@ -17,7 +17,7 @@ const API = process.env.REACT_APP_BACKEND_URL;
 
 // Stesse icone che si scelgono per i progetti nell'admin (non importate da Progetti.jsx per non creare un giro di import)
 const PROJECT_ICON = { wine: Wine, mountain: Mountain, stethoscope: Stethoscope, laptop: Laptop, heart: Heart, palette: Palette, users: Users, sparkles: Sparkles,
-  book: BookOpen, scissors: Scissors, shield: ShieldPlus, leaf: Leaf, film: Film, briefcase: Briefcase, bus: Bus, fish: Fish, sushi: UramakiIcon, utensils: UtensilsCrossed, music: Music };
+  book: BookOpen, scissors: Scissors, shield: ShieldPlus, leaf: Leaf, film: Film, briefcase: Briefcase, bus: Bus, fish: Fish, sushi: UramakiIcon, utensils: UtensilsCrossed, music: Music, volleyball: Volleyball };
 const PROJECT_ICON_COLOR = { green: "text-tv-green-deep", bordeaux: "text-tv-bordeaux", orange: "text-tv-orange", sky: "text-tv-sky", deep: "text-tv-green-deep", mint: "text-tv-mint" };
 
 // I progetti cambiano di rado: una sola richiesta per visita, condivisa da tutte le pagine

@@ -1,4 +1,4 @@
-import { BookOpen, Film, Dices, Mountain, Volleyball } from "lucide-react";
+import { BookOpen, Film, Dices, Mountain } from "lucide-react";
 
 // Aggiungi qui i nuovi club: tutti i componenti li leggono da questo file.
 // I club sono gruppi di persone con una passione in comune (i progetti, invece, sono misure concrete
@@ -51,17 +51,5 @@ export const CLUBS_CONFIG = [
     ambiti: ["ambiente-e-natura"],
     eventCategory: "TRAMonti",
     summary: "Il club delle passeggiate, dei trekking e di tutto quello che si fa all'aria aperta.",
-  },
-  {
-    key: "bar-dello-sport",
-    label: "Bar dello Sport",
-    path: "/bar-dello-sport",
-    icon: Volleyball,
-    iconColor: "text-tv-sky",
-    accent: "tv-sky",
-    areaSoci: false,
-    ambiti: ["salute-e-sicurezza"],
-    eventCategory: "Bar dello Sport",
-    summary: "Il gruppo WhatsApp in cui organizziamo insieme partite di calcetto, tennis, pallavolo, beach volley, padel e altro.",
   },
 ];

@@ -1,49 +1,72 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Heart, Users, Compass, Zap, ArrowRight } from "lucide-react";
+import axios from "axios";
+import {
+  ArrowRight, BookOpen, Briefcase, Laptop, Leaf, Scissors, ShieldPlus, Sparkles, Users, Heart, Palette, Mountain,
+} from "lucide-react";
 
-const values = [
-  {
-    icon: Users,
-    title: "Persone prima di tutto",
-    body: "Oltre le etichette: un gruppo di amici con la voglia di unire passioni e competenze per rendere possibili incontri e attività sul territorio vesuviano (e non solo).",
-    color: "bg-tv-bordeaux",
-    text: "text-tv-cream",
-    chip: "bg-tv-cream/15",
-  },
-  {
-    icon: Compass,
-    title: "In movimento, insieme",
-    body: "Qui ci si incontra per davvero: dalle passeggiate in riva al mare alle escursioni in montagna, perché le connessioni migliori nascono camminando insieme.",
-    color: "bg-tv-green",
-    text: "text-tv-green-deep",
-    chip: "bg-tv-green-deep/10",
-  },
-  {
-    icon: Heart,
-    title: "Tutto il quartiere invitato",
-    body: "Giovani, meno giovani e chi sta nel mezzo: la trama è bella perché ha fili diversi.",
-    color: "bg-tv-orange",
-    text: "text-tv-green-deep",
-    chip: "bg-tv-green-deep/10",
-  },
-  {
-    icon: Zap,
-    title: "Seri ma non seriosi",
-    body: "Siamo un'associazione registrata, con regole e conti trasparenti, ma prima di tutto uno spazio umano e accogliente: la leggerezza di una chiacchierata tra amici e sempre un buon motivo per ritrovarsi.",
-    color: "bg-tv-sky",
-    text: "text-tv-green-deep",
-    chip: "bg-tv-green-deep/10",
-  },
+// «Di cosa ci occupiamo» sono gli ambiti d'azione della pagina Progetti (si cambiano dall'admin).
+// Icone e colori come in Progetti.jsx, ripetuti qui per non caricare quella pagina nella home.
+const ICONS = {
+  users: Users, book: BookOpen, scissors: Scissors, shield: ShieldPlus, leaf: Leaf, laptop: Laptop,
+  briefcase: Briefcase, heart: Heart, palette: Palette, mountain: Mountain,
+};
+const CHIPS = {
+  green: "bg-tv-green text-tv-green-deep",
+  bordeaux: "bg-tv-bordeaux text-tv-cream",
+  orange: "bg-tv-orange text-tv-green-deep",
+  sky: "bg-tv-sky text-tv-green-deep",
+  deep: "bg-tv-cream/15 text-tv-cream",
+  mint: "bg-tv-mint text-tv-green-deep",
+};
+// Prima che arrivino quelli veri (e se la richiesta non va)
+const FALLBACK_AMBITI = [
+  { slug: "socialita", name: "Socialità", icon: "users", color: "green" },
+  { slug: "cultura", name: "Cultura", icon: "book", color: "bordeaux" },
+  { slug: "artigianato", name: "Artigianato", icon: "scissors", color: "orange" },
+  { slug: "salute-e-sicurezza", name: "Salute e Sicurezza", icon: "shield", color: "sky" },
+  { slug: "ambiente-e-natura", name: "Ambiente e Natura", icon: "leaf", color: "deep" },
 ];
 
-const areas = [
-  "Laboratori ed eventi sociali",
-  "Club del libro e cineforum",
-  "Passeggiate ed escursioni di gruppo",
-  "Giornate di prevenzione e screening della salute con medici volontari",
-  "Corsi di formazione sulle nuove tecnologie",
-];
+const useAmbiti = () => {
+  const [ambiti, setAmbiti] = useState(FALLBACK_AMBITI);
+  useEffect(() => {
+    let alive = true;
+    axios.get(`${process.env.REACT_APP_BACKEND_URL}/api/ambiti`)
+      .then((r) => { if (alive && Array.isArray(r.data) && r.data.length) setAmbiti(r.data); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return ambiti;
+};
+
+const AmbitiList = () => {
+  const ambiti = useAmbiti();
+  return (
+    <ul className="space-y-2" data-testid="chi-siamo-ambiti">
+      {ambiti.map((a) => {
+        const Icon = ICONS[a.icon] || Sparkles;
+        return (
+          <li key={a.slug}>
+            <Link
+              to={`/progetti#${a.slug}`}
+              className="group flex items-center gap-4 rounded-2xl px-3 py-2.5 -mx-3 transition-colors hover:bg-tv-cream/[0.07]"
+            >
+              <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${CHIPS[a.color] || CHIPS.green}`}>
+                <Icon size={20} strokeWidth={2.2} aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-display font-black text-lg leading-tight">{a.name}</span>
+                {a.heart_title && <span className="block text-sm text-tv-cream/65 leading-snug truncate">{a.heart_title}</span>}
+              </span>
+              <ArrowRight size={16} aria-hidden="true" className="shrink-0 text-tv-cream/40 transition-all group-hover:text-tv-orange group-hover:translate-x-0.5" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 export const ChiSiamo = () => (
   <section
@@ -64,10 +87,6 @@ export const ChiSiamo = () => (
             non predica.
           </h2>
         </div>
-        <p className="md:col-span-5 text-lg text-tv-green-deep/80 leading-relaxed">
-          Siamo un gruppo di amici con la voglia di rendere più viva la vita del territorio.
-          Quattro fili tengono insieme tutto quello che facciamo.
-        </p>
       </div>
 
       {/* Missione e rimando ai progetti */}
@@ -123,36 +142,10 @@ export const ChiSiamo = () => (
           <div className="md:col-span-5">
             <div className="h-full rounded-[2rem] bg-tv-cream/[0.06] border border-tv-cream/10 p-6 md:p-7">
               <h3 className="text-xs font-bold uppercase tracking-[0.3em] text-tv-cream/80 mb-3">Di cosa ci occupiamo</h3>
-              <ul className="divide-y divide-tv-cream/10">
-                {areas.map((a, i) => (
-                  <li key={a} className="flex items-start gap-4 py-3 leading-snug">
-                    <span className="font-display font-black text-tv-orange text-lg leading-none w-6 shrink-0 pt-0.5" aria-hidden="true">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <span>{a}</span>
-                  </li>
-                ))}
-              </ul>
+              <AmbitiList />
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Valori */}
-      <div className="mt-6 md:mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
-        {values.map((v, i) => (
-          <div
-            key={v.title}
-            data-testid={`value-card-${i}`}
-            className={`${v.color} ${v.text} rounded-[2rem] p-6 md:p-7 flex flex-col transition-transform duration-500 hover:-translate-y-1.5`}
-          >
-            <span className={`w-12 h-12 rounded-2xl ${v.chip} flex items-center justify-center`}>
-              <v.icon size={26} strokeWidth={2.2} aria-hidden="true" />
-            </span>
-            <h3 className="mt-5 font-display font-black text-xl md:text-2xl leading-tight">{v.title}</h3>
-            <p className="mt-2 text-sm md:text-base leading-snug">{v.body}</p>
-          </div>
-        ))}
       </div>
 
     </div>

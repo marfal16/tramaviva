@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, CalendarDays, Clock, MapPin, Mountain, Users, Instagram, MessageCircle, Volleyball } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, MapPin, Mountain, Users, Instagram } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { EventCard, PastEventCard, isPast, sortPastDesc } from "./Eventi";
@@ -9,7 +9,7 @@ import { eventImgStyle, eventImgFit } from "../lib/eventImage";
 import PlaceLink from "./PlaceLink";
 
 // Pagina di un club «semplice»: presentazione, prossimo appuntamento, date successive e archivio.
-// Gli appuntamenti sono gli eventi della categoria del club. Usata da TRAMonti e Bar dello Sport.
+// Gli appuntamenti sono gli eventi della categoria del club. Usata da TRAMonti.
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const INSTAGRAM_URL = "https://www.instagram.com/tramavivaaps/";
 
@@ -27,22 +27,6 @@ const CLUB_PAGES = {
     noneTitle: "Nuove uscite in arrivo",
     laterTitle: "Le uscite successive",
     pastTitle: "Dove siamo già stati",
-  },
-  "bar-dello-sport": {
-    name: "Bar dello Sport",
-    category: "Bar dello Sport",
-    Icon: Volleyball,
-    tint: "bg-tv-sky",
-    titleStart: "Manca uno per la partita?",
-    titleEnd: "Ci siamo noi",
-    intro: "Il Bar dello Sport è il gruppo WhatsApp in cui proviamo a organizzare insieme le partite: si propone un giorno, si contano i giocatori e si scende in campo. Non serve essere campioni, basta la voglia di muoversi in compagnia.",
-    kinds: ["Calcetto", "Tennis", "Pallavolo", "Beach volley", "Padel", "…e tutto ciò che si gioca in squadra"],
-    nextLabel: "Prossima partita",
-    noneTitle: "Le partite si organizzano nel gruppo",
-    noneText: "Per entrare nel gruppo WhatsApp del Bar dello Sport scrivici: ti aggiungiamo noi.",
-    noneLink: { to: "/#contatti", label: "Scrivici", Icon: MessageCircle },
-    laterTitle: "Le partite successive",
-    pastTitle: "Le partite che abbiamo giocato",
   },
 };
 
@@ -185,6 +169,5 @@ export const ClubSemplice = ({ clubKey }) => {
 };
 
 export const Tramonti = () => <ClubSemplice clubKey="tramonti" />;
-export const BarDelloSport = () => <ClubSemplice clubKey="bar-dello-sport" />;
 
 export default ClubSemplice;
