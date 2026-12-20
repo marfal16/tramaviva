@@ -6,7 +6,6 @@
   le prenotazioni con le normali rotte /api/admin/..., che controllano il permesso evento per evento.
 Le regole stanno in permessi.py (accesso_evento, permessi_sull_evento, puo_nominare_partner).
 """
-import re
 from datetime import datetime, timedelta, timezone
 from typing import List
 
@@ -17,6 +16,8 @@ from auth import richiede_accesso
 from core import db
 from permessi import (PERMESSI_PARTNER, PERMESSI_VEDERE_PARTECIPANTI, accesso_evento, categorie_dei_club,
                       permessi_sull_evento, puo_nominare_partner)
+
+from ricerca_persone import cerca_persone
 
 router = APIRouter(prefix="/api")
 
@@ -116,12 +117,8 @@ async def elenco_partner(event_id: str, attore: dict = Depends(richiede_accesso)
 async def cerca_partner(event_id: str, q: str = "", attore: dict = Depends(richiede_accesso)):
     """Cerca tra gli account dei soci (per nome o email) chi nominare Partner di questo evento."""
     await _evento_di_cui_nominare(event_id, attore)
-    testo = q.strip()[:100]
-    if len(testo) < 2:
-        return []
-    rx = re.compile(re.escape(testo), re.IGNORECASE)
-    return await db.users.find({"$or": [{"name": rx}, {"email": rx}]},
-                               {"_id": 0, "id": 1, "name": 1, "email": 1}).limit(10).to_list(10)
+    return [{"id": p["id"], "name": p["name"], "email": p["email"], "account": p["account"],
+             "nome_registro": p["nome_registro"]} for p in await cerca_persone(q, limite=10)]
 
 
 class PartnerIn(BaseModel):

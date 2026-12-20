@@ -150,15 +150,22 @@ const PartnerEvento = ({ evento, api, onCambiato }) => {
       </div>
       {trovati.length > 0 && (
         <ul className="mt-2 border border-tv-green-deep/10 rounded-2xl overflow-hidden">
-          {trovati.filter((u) => !partner.some((p) => p.id === u.id)).map((u) => (
-            <li key={u.id}>
-              <button type="button" onClick={() => salva([...partner.map((p) => p.id), u.id])}
-                className="w-full text-left px-4 py-2.5 text-sm hover:bg-tv-mint/30 flex items-center gap-2">
-                <UserPlus size={14} /> <b>{u.name}</b> <span className="text-tv-green-deep/50">{u.email}</span>
-              </button>
+          {trovati.filter((u) => !u.id || !partner.some((p) => p.id === u.id)).map((u) => (
+            <li key={u.id || u.email}>
+              {u.account ? (
+                <button type="button" onClick={() => salva([...partner.map((p) => p.id), u.id])}
+                  className="w-full text-left px-4 py-2.5 text-sm hover:bg-tv-mint/30 flex items-center gap-2">
+                  <UserPlus size={14} /> <RisultatoPersona u={u} />
+                </button>
+              ) : (
+                <div className="px-4 py-2.5 text-sm text-tv-green-deep/60"><RisultatoPersona u={u} /></div>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {q.trim().length >= 2 && trovati !== null && trovati.length === 0 && (
+        <p className="text-xs text-tv-green-deep/50 mt-2">Nessun socio trovato.</p>
       )}
     </div>
   );
@@ -283,6 +290,19 @@ const EventoGestito = ({ eventId, api, onIndietro }) => {
 
 // ─── Staff e ruoli (Amministratore) ─────────────────────────────────────────
 
+export // Una riga dei risultati di ricerca: nome dell'account, nome del Registro soci se diverso, email,
+// e un avviso per chi è nel registro ma non si è ancora registrato all'area soci.
+const RisultatoPersona = ({ u }) => (
+  <span>
+    <b>{u.name}</b>
+    {u.nome_registro && <span className="text-tv-green-deep/60"> ({u.nome_registro})</span>}{" "}
+    <span className="text-tv-green-deep/50">{u.email}</span>
+    {!u.account && (
+      <span className="block text-xs text-tv-bordeaux mt-0.5">Non ha ancora un account nell'area soci: deve prima registrarsi.</span>
+    )}
+  </span>
+);
+
 export const StaffRuoli = ({ api, mioId }) => {
   const [ruoli, setRuoli] = useState([]);
   const [staff, setStaff] = useState([]);
@@ -369,15 +389,22 @@ export const StaffRuoli = ({ api, mioId }) => {
           {trovati.length > 0 && (
             <ul className="mt-2 border border-tv-green-deep/10 rounded-2xl overflow-hidden">
               {trovati.map((u) => (
-                <li key={u.id}>
-                  <button type="button" onClick={() => setInModifica({ ...u })}
-                    className="w-full text-left px-4 py-2.5 text-sm hover:bg-tv-mint/30">
-                    <b>{u.name}</b> <span className="text-tv-green-deep/50">{u.email}</span>
-                    {u.ruoli.length > 0 && <span className="text-xs text-tv-green-deep/50"> · {u.ruoli.map(nomeRuolo).join(", ")}</span>}
-                  </button>
+                <li key={u.id || u.email}>
+                  {u.account ? (
+                    <button type="button" onClick={() => setInModifica({ ...u })}
+                      className="w-full text-left px-4 py-2.5 text-sm hover:bg-tv-mint/30">
+                      <RisultatoPersona u={u} />
+                      {u.ruoli.length > 0 && <span className="text-xs text-tv-green-deep/50"> · {u.ruoli.map(nomeRuolo).join(", ")}</span>}
+                    </button>
+                  ) : (
+                    <div className="px-4 py-2.5 text-sm text-tv-green-deep/60"><RisultatoPersona u={u} /></div>
+                  )}
                 </li>
               ))}
             </ul>
+          )}
+          {q.trim().length >= 2 && trovati.length === 0 && (
+            <p className="text-xs text-tv-green-deep/50 mt-2">Nessun socio trovato.</p>
           )}
           <p className="text-xs text-tv-green-deep/50 mt-2">Si possono dare ruoli solo a chi si è registrato all'area soci.</p>
 

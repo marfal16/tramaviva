@@ -422,3 +422,50 @@ def test_recupero_password_non_da_ruoli_agli_altri(client, db, emails, account):
     assert _recupero_password(client, db, "socio@example.com").status_code == 200
     h = _login(client, "socio@example.com", "nuovapass1")
     assert client.get("/api/admin/ruoli", headers=h).status_code == 403
+
+
+# ---------------------------------------------------------------- ricerca dei soci
+
+def _cerca(client, h, testo):
+    r = client.get("/api/admin/utenti", params={"cerca": testo}, headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_ricerca_soci_per_nome_e_cognome_in_qualsiasi_ordine(client, db, account, make_member):
+    h, _ = account("admin@example.com", ["amministratore"])
+    # account registrato con il solo nome: il cognome è nel Registro soci
+    make_member("francesca@example.com", first_name="Francesca", last_name="Annunziata", tessera_number="010")
+    r = client.post("/api/auth/register", json={"email": "francesca@example.com", "password": "password123",
+                                                 "name": "Francesca", "privacy_accepted": True})
+    assert r.status_code == 200
+    for testo in ("Francesca", "francesca annunziata", "Annunziata Francesca", "annun", "FRANCESCA@example"):
+        trovati = _cerca(client, h, testo)
+        assert [t["email"] for t in trovati] == ["francesca@example.com"], testo
+        assert trovati[0]["account"] is True and trovati[0]["id"]
+    assert _cerca(client, h, "Francesca Rossi") == []
+
+
+def test_ricerca_soci_ignora_gli_accenti(client, db, account, make_member):
+    h, _ = account("admin@example.com", ["amministratore"])
+    make_member("nicolo@example.com", first_name="Nicolò", last_name="Pàstore", tessera_number="011")
+    assert [t["email"] for t in _cerca(client, h, "nicolo pastore")] == ["nicolo@example.com"]
+
+
+def test_ricerca_mostra_i_soci_senza_account(client, db, account, make_member):
+    h, _ = account("admin@example.com", ["amministratore"])
+    make_member("pio@example.com", first_name="Pio", last_name="Simonetti", tessera_number="012")
+    trovati = _cerca(client, h, "Pio")
+    assert trovati == [{"id": None, "name": "Pio Simonetti", "email": "pio@example.com", "ruoli": [],
+                        "account": False, "nome_registro": None}]
+
+
+def test_ricerca_partner_trova_anche_dal_registro(client, db, account, make_member, make_event):
+    h, _ = account("admin@example.com", ["amministratore"])
+    ev = make_event()
+    make_member("pio@example.com", first_name="Pio", last_name="Simonetti", tessera_number="012")
+    client.post("/api/auth/register", json={"email": "pio@example.com", "password": "password123",
+                                            "name": "Pio S.", "privacy_accepted": True})
+    r = client.get(f"/api/admin/events/{ev['id']}/partner/cerca", params={"q": "pio simonetti"}, headers=h)
+    assert r.status_code == 200
+    assert [(t["email"], t["account"]) for t in r.json()] == [("pio@example.com", True)]

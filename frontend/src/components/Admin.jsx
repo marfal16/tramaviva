@@ -157,6 +157,13 @@ const SECTION_PERMS = {
   privacy: ["privacy.gestisci"],
   staff: ["ruoli.gestisci"],
 };
+// Ricerca per persone: ogni parola scritta deve comparire (in qualsiasi ordine), senza badare
+// a maiuscole e accenti. "annunziata francesca" trova "Francesca Annunziata".
+const senzaAccenti = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const corrisponde = (q, ...campi) => {
+  const testo = senzaAccenti(campi.join(" "));
+  return senzaAccenti(q).split(/\s+/).filter(Boolean).every((p) => testo.includes(p));
+};
 const sectionAllowed = (permSet, key) => !SECTION_PERMS[key] || SECTION_PERMS[key].some((p) => permSet.has(p));
 
 // flat list for compatibility (badge logic, etc.)
@@ -607,13 +614,23 @@ const RegistrationsManager = ({
     unsigned: list.filter(isUnsignedMember).length,
   }), [list]);
 
+  // Quanti risultati della ricerca stanno nelle ALTRE sezioni (la ricerca guarda solo quella aperta).
+  const altrove = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const nomi = { pending: "In attesa", approved: "Approvati", completed: COMPLETED_SECTION };
+    return Object.keys(nomi).filter(k => k !== activeFilter).map(k => ({
+      key: k, label: nomi[k],
+      n: list.filter(r => r.section === k && (corrisponde(q, r.first_name, r.last_name, r.email) || String(r.tessera_number || "") === q)).length,
+    })).filter(x => x.n > 0);
+  }, [list, activeFilter, searchQuery]);
+
   const filteredList = useMemo(() => {
     let items = list.filter(r => r.section === activeFilter);
     if (activeFilter === "completed" && onlyUnsigned) items = items.filter(isUnsignedMember);
     const q = searchQuery.trim().toLowerCase();
     if (q) items = items.filter(r =>
-      (`${r.first_name || ""} ${r.last_name || ""}`).toLowerCase().includes(q) ||
-      (r.email || "").toLowerCase().includes(q) ||
+      corrisponde(q, r.first_name, r.last_name, r.email) ||
       String(r.tessera_number || "") === q
     );
     return [...items].sort((a, b) => compareSoci(a, b, sortField, sortDir, activeFilter));
@@ -702,6 +719,17 @@ const RegistrationsManager = ({
             className="underline font-bold text-tv-bordeaux hover:text-tv-green-deep">
             {onlyUnsigned ? "Mostra tutti" : counts.unsigned === 1 ? "Clicca qui per visualizzarlo" : "Clicca qui per visualizzarli"}
           </button>
+        </p>
+      )}
+      {altrove.length > 0 && (
+        <p className="px-5 py-2.5 text-xs text-tv-green-deep/70 bg-tv-mint/20 border-b border-tv-green-deep/10">
+          La ricerca trova anche:{" "}
+          {altrove.map((x, i) => (
+            <React.Fragment key={x.key}>
+              {i > 0 && ", "}
+              <button onClick={() => setActiveFilter(x.key)} className="font-bold underline">{x.n} in «{x.label}»</button>
+            </React.Fragment>
+          ))}
         </p>
       )}
       {filteredList.length === 0 ? (
@@ -5096,10 +5124,7 @@ const EventSignupsManager = ({ readOnly = false, canPay = false, signups, member
       : base;
     const q = searchQuery.trim().toLowerCase();
     const result = q
-      ? afterFilter.filter(s =>
-          (s.name || "").toLowerCase().includes(q) ||
-          (s.email || "").toLowerCase().includes(q)
-        )
+      ? afterFilter.filter(s => corrisponde(q, s.name, s.email))
       : afterFilter;
     return [...result].sort((a, b) => {
       // i collaboratori stanno sempre in cima: sono le persone a cui chiedere aiuto
@@ -7086,8 +7111,7 @@ const MembersManager = ({ members, registrations, onEdit, onDelete }) => {
     if (memberSearch.trim()) {
       const q = memberSearch.trim().toLowerCase();
       list = list.filter(m =>
-        (`${m.first_name || ""} ${m.last_name || ""}`).toLowerCase().includes(q) ||
-        (m.email || "").toLowerCase().includes(q) ||
+        corrisponde(q, m.first_name, m.last_name, m.email) ||
         (m.tessera_number || "").includes(q)
       );
     }

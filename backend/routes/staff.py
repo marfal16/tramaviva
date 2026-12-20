@@ -1,5 +1,4 @@
 """Staff: ruoli disponibili, chi ha un ruolo, assegnazione dei ruoli e registro delle azioni."""
-import re
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +7,7 @@ from pydantic import BaseModel, Field
 from auth import richiede, richiede_staff
 from core import db
 from permessi import PERMESSI, RUOLI, ruoli_validi
+from ricerca_persone import cerca_persone
 
 router = APIRouter(prefix="/api")
 
@@ -41,13 +41,10 @@ async def elenco_staff():
 
 @router.get("/admin/utenti", dependencies=[Depends(richiede("ruoli.gestisci"))])
 async def cerca_utenti(cerca: str = ""):
-    """Cerca tra gli account dei soci (per nome o email) a chi dare un ruolo."""
-    testo = cerca.strip()[:100]
-    if len(testo) < 2:
-        return []
-    rx = re.compile(re.escape(testo), re.IGNORECASE)
-    users = await db.users.find({"$or": [{"name": rx}, {"email": rx}]}, _USER_PUBBLICO).limit(20).to_list(20)
-    return [_utente(u) for u in users]
+    """Cerca i soci (account e Registro soci) a cui dare un ruolo. Chi non ha un account ha id None."""
+    return [{**_utente(p), "account": p["account"], "nome_registro": p["nome_registro"]} if p["account"]
+            else {"id": None, "name": p["name"], "email": p["email"], "ruoli": [], "account": False, "nome_registro": None}
+            for p in await cerca_persone(cerca)]
 
 
 class RuoliIn(BaseModel):
