@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api")
 # Ogni progetto ha una scheda (titolo, colore, icona, foto) e una pagina con introduzione e "argomenti"
 # (titolo + testo + foto + link). Le foto sono su Cloudinary: nel database restano solo gli indirizzi.
 PROJECT_ICONS = ["wine", "mountain", "stethoscope", "laptop", "heart", "palette", "users", "sparkles",
-                 "book", "scissors", "shield", "leaf", "film", "briefcase", "bus", "fish", "sushi", "utensils"]
+                 "book", "scissors", "shield", "leaf", "film", "briefcase", "bus", "fish", "sushi", "utensils", "music"]
 
 PROJECT_COLORS = ["green", "bordeaux", "orange", "sky", "deep", "mint"]
 
@@ -158,6 +158,7 @@ async def _ensure_projects_seed():
 @router.get("/projects")
 async def list_projects():
     await _ensure_ambiti_seed()
+    await _ensure_cultura_v2()
     await ensure_categorie_eventi()
     return await db.projects.find(
         {"published": True}, {"_id": 0, "topics": 0, "intro_text": 0}
@@ -174,6 +175,7 @@ async def get_project(slug: str):
 @router.get("/admin/projects", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_list_projects():
     await _ensure_ambiti_seed()
+    await _ensure_cultura_v2()
     await ensure_categorie_eventi()
     return await db.projects.find({}, {"_id": 0}).sort("order", 1).to_list(100)
 
@@ -289,11 +291,6 @@ _DEFAULT_AMBITI = [
         "heart_title": "Il territorio è casa nostra",
         "heart_text": "Il mare, i sentieri, i boschi, i parchi e le strade dei nostri quartieri: ci sta a cuore viverli, conoscerli e prendercene cura.\n\nStare nella natura, insieme, è il primo passo per accorgersi della bellezza che abbiamo intorno e di quello che va protetto. Vogliamo che amare il territorio diventi un'abitudine condivisa, fatta di piccoli gesti e di tempo all'aria aperta.",
     },
-    {
-        "slug": "informatica", "name": "Informatica", "icon": "laptop", "color": "mint",
-        "heart_title": "Il digitale è di tutti",
-        "heart_text": "Oggi tante cose passano da uno schermo: prenotare una visita, parlare con chi è lontano, cercare lavoro, chiedere un documento. Ci sta a cuore che nessuno resti indietro per paura del click.\n\nAlfabetizzazione digitale, per noi, vuol dire partire dalle basi, con calma, e accompagnare le persone a usare le nuove tecnologie con consapevolezza, senza sentirsi dire «ma come, non lo sai fare?».",
-    },
 ]
 # Occupazione per ora non c'è: quando partirà si crea dall'admin («Nuovo ambito»). Bozza del testo:
 #   «Un lavoro stabile è il primo filo» — Senza un lavoro stabile è difficile fare progetti, costruire una famiglia,
@@ -308,7 +305,7 @@ _DEFAULT_PROJECT_AMBITI = {
     "passeggiate-di-gruppo": ["ambiente-e-natura", "socialita"],
     "prevenzione-e-salute": ["salute-e-sicurezza"],
     "bottega-trama-viva": ["artigianato", "cultura"],
-    "intelligenza-artificiale": ["informatica"],
+    "intelligenza-artificiale": ["cultura"],
 }
 
 # Con gli ambiti la pagina mostra i progetti veri e propri. Queste vecchie schede (erano le attività della homepage)
@@ -374,6 +371,58 @@ _REAL_PROJECTS = [
     },
 ]
 
+# Informatica non è più un ambito a sé ma un progetto di Cultura; con lei la musica (per ora solo la scheda).
+_CULTURA_V2 = [
+    {
+        "slug": "tramabyte", "title": "TramaByte", "tag": "Il digitale è di tutti",
+        "summary": "Alfabetizzazione digitale per tutte le età: smartphone, computer e servizi online spiegati con calma, partendo dalle basi.",
+        "icon": "laptop", "color": "mint", "ambiti": ["cultura"],
+        "intro_title": "Nessuno resti indietro per paura del click",
+        "intro_text": "Oggi tante cose passano da uno schermo: prenotare una visita, parlare con chi è lontano, cercare lavoro, chiedere un documento.\n\nCon TramaByte vogliamo accompagnare le persone a usare le nuove tecnologie con consapevolezza: si parte dalle basi, con calma, senza sentirsi dire «ma come, non lo sai fare?».",
+    },
+    {
+        "slug": "nota-viva", "title": "Nota Viva", "tag": "Note in comune",
+        "summary": "La musica come occasione per incontrarsi: da ascoltare, da suonare, da scoprire insieme.",
+        "icon": "music", "color": "sky", "ambiti": ["cultura"],
+        "intro_title": "Ogni filo ha il suo suono",
+        "intro_text": "La musica unisce persone che magari non si sarebbero mai parlate. Con Nota Viva vogliamo creare occasioni per ascoltarla, suonarla e scoprirla insieme.\n\nIl progetto è appena nato: se suoni, canti o hai un'idea, scrivici.",
+    },
+]
+
+
+async def _insert_project(p: dict, order: int, now: str):
+    await db.projects.insert_one({
+        "intro_title": "", "intro_text": "", "event_categories": [], "page_url": None,
+        "topics": [], "topics_title": "", "events_title": "", "events_secondary": False,
+        **p, "id": str(uuid.uuid4()), "order": order, "published": True, "cover_url": None,
+        "created_at": now, "updated_at": now,
+    })
+
+
+async def _ensure_cultura_v2():
+    """Una volta sola: toglie l'ambito Informatica e crea TramaByte e Nota Viva in Cultura."""
+    if await db.app_meta.find_one({"_id": "cultura_v2"}):
+        return
+    try:
+        await db.app_meta.insert_one({"_id": "cultura_v2", "at": datetime.now(timezone.utc).isoformat()})
+    except Exception:  # qualcun altro lo sta già facendo
+        return
+    try:
+        await db.ambiti.delete_many({"slug": "informatica"})
+        for p in await db.projects.find({"ambiti": "informatica"}, {"_id": 0, "id": 1, "ambiti": 1}).to_list(200):
+            await db.projects.update_one({"id": p["id"]}, {"$set": {"ambiti": [a for a in p["ambiti"] if a != "informatica"]}})
+        now = datetime.now(timezone.utc).isoformat()
+        last = await db.projects.find({}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
+        order = (last[0].get("order", 0) + 1) if last else 0
+        for p in _CULTURA_V2:
+            if not await db.projects.find_one({"slug": p["slug"]}, {"_id": 0, "id": 1}):
+                await _insert_project(dict(p), order, now)
+                order += 1
+    except Exception:
+        await db.app_meta.delete_one({"_id": "cultura_v2"})
+        raise
+
+
 async def _ensure_ambiti_seed():
     """Alla prima richiesta crea i 5 ambiti di partenza e ci collega i progetti esistenti. Una volta sola."""
     if await db.app_meta.find_one({"_id": "ambiti_seeded"}):
@@ -404,12 +453,7 @@ async def _ensure_ambiti_seed():
                 await db.events.update_many({"slug": {"$in": link_events}}, {"$set": {"category": p["title"]}})
             if await db.projects.find_one({"slug": p["slug"]}, {"_id": 0, "id": 1}):
                 continue
-            await db.projects.insert_one({
-                "intro_title": "", "intro_text": "", "event_categories": [], "page_url": None,
-                "topics": [], "topics_title": "", "events_title": "", "events_secondary": False,
-                **p, "id": str(uuid.uuid4()), "order": order, "published": True, "cover_url": None,
-                "created_at": now, "updated_at": now,
-            })
+            await _insert_project(p, order, now)
             order += 1
     except Exception:
         await db.app_meta.delete_one({"_id": "ambiti_seeded"})
@@ -479,6 +523,7 @@ async def _rinomina_categoria(old: str, new: str):
 @router.get("/ambiti")
 async def list_ambiti():
     await _ensure_ambiti_seed()
+    await _ensure_cultura_v2()
     await ensure_categorie_eventi()
     return await db.ambiti.find({}, {"_id": 0}).sort("order", 1).to_list(50)
 
@@ -491,6 +536,7 @@ async def admin_reorder_ambiti(body: ProjectOrder):
 @router.post("/admin/ambiti", dependencies=[Depends(richiede("contenuti.gestisci"))])
 async def admin_create_ambito(body: AmbitoIn):
     await _ensure_ambiti_seed()
+    await _ensure_cultura_v2()
     await ensure_categorie_eventi()
     base = make_slug(body.name)
     slug, n = base, 2

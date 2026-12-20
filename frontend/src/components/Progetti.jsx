@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
-  Wine, Mountain, Stethoscope, Laptop, Heart, Palette, Users, Sparkles, BookOpen, Scissors, ShieldPlus, Leaf, Film, Briefcase, Bus, Fish, UtensilsCrossed,
+  Wine, Mountain, Stethoscope, Laptop, Heart, Palette, Users, Sparkles, BookOpen, Scissors, ShieldPlus, Leaf, Film, Briefcase, Bus, Fish, UtensilsCrossed, Music,
   ArrowLeft, ArrowRight, ExternalLink, Calendar as CalendarIcon, X, ChevronLeft, ChevronRight, Instagram,
 } from "lucide-react";
 import Navbar from "./Navbar";
@@ -35,6 +35,7 @@ export const PROJECT_ICONS = {
   bus: { label: "Pullman", Icon: Bus },
   fish: { label: "Pesce", Icon: Fish },
   sushi: { label: "Uramaki", Icon: UramakiIcon },
+  music: { label: "Musica", Icon: Music },
   utensils: { label: "Posate", Icon: UtensilsCrossed },
 };
 

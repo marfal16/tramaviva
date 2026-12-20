@@ -53,3 +53,21 @@ def test_nome_di_un_club_o_di_un_altro_progetto_non_si_puo_usare(client, admin_h
     for nome in ("Cineforum", "enogastronomia"):
         r = client.put(f"/api/admin/projects/{progetto['id']}", json={**progetto, "title": nome}, headers=admin_headers)
         assert r.status_code == 400
+
+
+def test_informatica_diventa_un_progetto_di_cultura(client, db):
+    # come sul sito online: gli ambiti ci sono già, Informatica compresa, e un progetto vi appartiene
+    run(db.app_meta.insert_one({"_id": "ambiti_seeded"}))
+    run(db.app_meta.insert_one({"_id": "projects_seeded"}))
+    run(db.ambiti.insert_many([
+        {"id": "a1", "slug": "cultura", "name": "Cultura", "order": 0},
+        {"id": "a2", "slug": "informatica", "name": "Informatica", "order": 1},
+    ]))
+    run(db.projects.insert_one({"id": "p1", "slug": "intelligenza-artificiale", "title": "Intelligenza Artificiale",
+                                "published": False, "ambiti": ["informatica"], "order": 3}))
+
+    assert [a["slug"] for a in client.get("/api/ambiti").json()] == ["cultura"]
+    progetti = {p["slug"]: p for p in client.get("/api/projects").json()}
+    assert progetti["tramabyte"]["ambiti"] == ["cultura"]
+    assert progetti["nota-viva"]["ambiti"] == ["cultura"]
+    assert run(db.projects.find_one({"id": "p1"}))["ambiti"] == []
