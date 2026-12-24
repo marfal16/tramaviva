@@ -55,9 +55,12 @@ def _cosa_puo(attore: dict, ev: dict) -> dict:
 
 @router.get("/eventi-gestiti")
 async def eventi_gestiti(attore: dict = Depends(richiede_accesso)):
-    """Gli eventi su cui chi chiede ha accesso (prossimi e passati da meno di 30 giorni)."""
+    """Gli eventi su cui chi chiede ha accesso (prossimi e passati da meno di 30 giorni).
+
+    Quelli ancora "in modifica" nella Pianificazione non ci sono: compaiono quando vengono confermati.
+    """
     da = (datetime.now(timezone.utc) - timedelta(days=GIORNI_DOPO_EVENTO)).strftime("%Y-%m-%d")
-    filtro = {"$and": [_filtro_eventi(attore), {"date": {"$gte": da}}]}
+    filtro = {"$and": [_filtro_eventi(attore), {"date": {"$gte": da}, "is_draft": {"$ne": True}}]}
     eventi = await db.events.find(filtro, _EVENTO_ELENCO).sort([("date", 1), ("time", 1)]).to_list(500)
     out = []
     for ev in eventi:

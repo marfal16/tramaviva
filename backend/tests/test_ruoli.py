@@ -312,6 +312,13 @@ def test_organizzatore_vede_tutti_gli_eventi(client, account, due_serate):
     assert len(eventi) == 2 and all(e["accesso"] == "staff" and e["puo_gestire_prenotazioni"] for e in eventi)
 
 
+def test_eventi_in_modifica_fuori_da_gestisci(client, account, due_serate, make_event):
+    make_event(title="Bozza in pianificazione", is_draft=True)
+    h, _ = account("org4@example.com", ["organizzatore_eventi"])
+    titoli = [e["title"] for e in client.get("/api/eventi-gestiti", headers=h).json()]
+    assert len(titoli) == 2 and "Bozza in pianificazione" not in titoli
+
+
 def test_senza_accesso_elenco_vuoto(client, account, due_serate):
     h, _ = account("nessuno@example.com")
     assert client.get("/api/eventi-gestiti", headers=h).json() == []

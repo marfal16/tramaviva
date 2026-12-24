@@ -3109,9 +3109,10 @@ const DashboardHome = ({ data, onNavigate, activeUsers, visitorStats, visitorGeo
   const futureEventIds = new Set((data.events || []).filter(e => !isPast(e.date)).map(e => e.id));
   const toConfirmBadge = (data["event-signups"] || []).filter(s => !s.confirmed && futureEventIds.has(s.event_id)).length;
 
-  // Pagamenti da verificare: prenotazioni di eventi futuri con un metodo di pagamento e non ancora pagate
+  // Pagamenti da verificare: prenotazioni di eventi futuri con un metodo di pagamento e non ancora pagate.
+  // I contanti no: si incassano la sera dell'evento, prima non c'è niente da verificare
   const paymentsToCheck = (data["event-signups"] || []).filter(s =>
-    s.metodo_pagamento && !s.payment_completed && !s.is_waitlist && futureEventIds.has(s.event_id)).length;
+    s.metodo_pagamento && s.metodo_pagamento !== "contanti" && !s.payment_completed && !s.is_waitlist && futureEventIds.has(s.event_id)).length;
   const pendingDonations = (data.donations || []).filter(d => d.status === "pending").length;
 
   const daFare = [
